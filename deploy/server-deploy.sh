@@ -24,7 +24,7 @@ TGZ=""
 for c in "$FRONTEND_DIR/frontend-next.tgz" "$HOME/frontend-next.tgz" "$REPO/frontend-next.tgz"; do [ -f "$c" ] && TGZ="$c" && break; done
 [ -n "$TGZ" ] || die "frontend-next.tgz topilmadi. Uni $FRONTEND_DIR ga yuklang"
 echo "Arxiv: $TGZ"
-tar -tzf "$TGZ" | grep -q '^\.next/BUILD_ID$' || die "Arxiv buzilgan yoki noto'g'ri"
+tar -tzf "$TGZ" | grep '^\.next/BUILD_ID$' >/dev/null || die "Arxiv buzilgan yoki noto'g'ri"
 
 # Yangi build'ni vaqtinchalik papkaga ochish
 say "Arxivni ochish"

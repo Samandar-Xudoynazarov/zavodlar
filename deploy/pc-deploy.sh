@@ -18,6 +18,9 @@ fi
 API_URL="$(grep '^NEXT_PUBLIC_API_URL=' "$ENVP" | cut -d= -f2-)"
 echo "Backend manzili: $API_URL"
 
+# Faqat arxivni qayta yaratish:  bash deploy/pc-deploy.sh arxiv   (git va build o'tkazib yuboriladi)
+ONLY_ARCHIVE=0; [ "${1:-}" = "arxiv" ] && ONLY_ARCHIVE=1
+if [ "$ONLY_ARCHIVE" = 0 ]; then
 # 2) Git: o'zgarishlarni ko'rsatish, tasdiq bilan commit va push
 say "Git holati"
 git rev-parse --abbrev-ref HEAD | grep -qx main || die "main branch'da emassiz"
@@ -43,7 +46,11 @@ say "Frontend build"
 rm -f "$ROOT/frontend-next.tgz"
 cd "$ROOT/frontend"
 NEXT_PUBLIC_API_URL="$API_URL" npm run build || die "Build xato bilan tugadi — xatoni menga yuboring"
-[ -f .next/BUILD_ID ] || die ".next/BUILD_ID topilmadi"
+else
+  cd "$ROOT/frontend"; rm -f "$ROOT/frontend-next.tgz"
+  echo "Faqat arxiv: oxirgi build ishlatiladi."
+fi
+[ -f .next/BUILD_ID ] || die ".next/BUILD_ID topilmadi — avval build qiling"
 
 # 4) .next/node_modules dagi symlinklar ro'yxati (serverda qayta yaratiladi)
 : > .next/deploy-links.txt
@@ -61,7 +68,7 @@ echo "Symlinklar:"; cat .next/deploy-links.txt
 # 5) Arxiv
 say "Arxiv"
 tar -czf "$ROOT/frontend-next.tgz" --exclude=.next/dev --exclude=.next/trace --exclude=.next/cache --exclude=.next/node_modules .next
-tar -tzf "$ROOT/frontend-next.tgz" | grep -q '^\.next/BUILD_ID$' || die "Arxiv noto'g'ri"
+tar -tzf "$ROOT/frontend-next.tgz" | grep '^\.next/BUILD_ID$' >/dev/null || die "Arxiv noto'g'ri"
 say "TAYYOR"
 echo "Fayl: $ROOT/frontend-next.tgz ($(du -h "$ROOT/frontend-next.tgz" | cut -f1))"
 echo "1) Shu faylni cPanel File Manager orqali serverdagi FRONTEND papkasiga yuklang."
