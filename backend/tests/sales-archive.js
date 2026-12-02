@@ -77,6 +77,7 @@ try {
  const free=await call('/finance/customers/receipts','POST',{requestId:crypto.randomUUID(),customer:'Eski mijoz',date:'2025-05-20',amount:500,method:'naqd'});assert.equal(free.status,200,JSON.stringify(free.body));
  assert.equal((await call('/finance/archive/monthly?from=2025-05&to=2025-05')).body.customers.find(x=>x.customer==='Eski mijoz').months[0].debt,3000);
  // yopilgan oyga eski jo'natma kiritib bo'lmaydi (finance-period-lock.js)
+ assert.equal((await call('/acct-reports/2025-04','PUT',{rows:[]})).status,200);
  assert.equal((await call('/finance/periods/2025-04/lock','POST',{})).status,200);
  assert.equal((await call(P,'POST',{requestId:crypto.randomUUID(),productId:p1.id,qty:1,date:'2025-04-10'})).status,409);
  assert.equal((await call('/finance/periods/2025-04/reopen','POST',{reason:'Test uchun qayta ochildi'})).status,200);

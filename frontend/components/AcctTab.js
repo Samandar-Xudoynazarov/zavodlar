@@ -4,13 +4,20 @@ import { setUnsaved } from "@/lib/dirty";
 import { tr } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useUser } from "@/lib/role";
-import { concreteVolume, costCard, fmt, fmtN, lsGet, lsSet, productLabel, today } from "@/lib/calc";
+import { concreteVolume, consumption, costCard, fmt, fmtN, lsGet, lsSet, productLabel, today } from "@/lib/calc";
 import { OY, acctFileName, buildAcctDocx, deliverDocx, rowOther, totals } from "@/lib/acct-docx";
+import { monthCost, priceMap } from "@/lib/price-month";
 import Icon from "./Icon";
+import "./price-history.css";
 
 // imzo qo'yuvchilar — zavodning birinchi hisobotida qo'lda kiritiladi (keyingi oylarda oldingi oy hisobotidagisi olinadi)
 const DEFAULT_SIGNERS = { director: "", chief: "", accountant: "" };
 const r3 = (x) => Math.round((+x || 0) * 1000) / 1000;
+const MONTH_UZ = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+const monthName = (m) => (m ? `${MONTH_UZ[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : "");
+const dmy = (d) => { if (!d) return ""; const x = new Date(d); return isNaN(x) ? "" : x.toLocaleDateString("ru-RU"); };
+const dmyt = (d) => { if (!d) return ""; const x = new Date(d); return isNaN(x) ? "" : x.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); };
+const SOURCE = { snapshot: "muhr", history: "narx tarixi", manual: "qo'lda" };
 
 /** Hisobot odatda keyingi oyning boshida tayyorlanadi: oyning 1–10 kunlarida — o'tgan oy */
 function defaultMonth() {
@@ -35,12 +42,17 @@ function rowFor(p, qty, mats) {
   };
 }
 
-export default function AcctTab({ data, notify }) {
-  const { products, prods, mats } = data;
-  const { canAcct } = useUser();
+export default function AcctTab({ data, notify, navigate }) {
+  const { products } = data;
+  const { canAcct: canAcctRole } = useUser();
   const [month, setMonth] = useState(() => lsGet("pto.acct.month", defaultMonth()));
   const [withBrak, setWithBrak] = useState(() => lsGet("pto.acct.brak", false));
   const [days, setDays] = useState(null);
+  const [base, setBase] = useState(null); // shu oy narxlari: muhr yoki narx tarixi (/finance/prices/:month)
+  const [versions, setVersions] = useState([]);
+  const [locked, setLocked] = useState(false);
+  const [openVer, setOpenVer] = useState(null); // ko'rilayotgan versiya
+  const [reason, setReason] = useState(""); // keyingi saqlash sababi (avtomatik)
   const [saved, setSaved] = useState(undefined); // undefined — yuklanmoqda, null — hali saqlanmagan
   const [form, setForm] = useState(null);
   const [dirty, setDirty] = useState(false);
@@ -48,6 +60,11 @@ export default function AcctTab({ data, notify }) {
   const [addId, setAddId] = useState("");
   const [formMonth, setFormMonth] = useState(null); // jadval qaysi oy uchun yuklangan
   const loadSeq = useRef(0);
+  const canAcct = canAcctRole && !locked; // yopilgan oy — faqat ko'rish va yuklab olish
+  // shu oyning narxlari va kalkulyatsiyalari (yopilgan oy — muhrdan): hozirgi narx eski oy hisobotiga tushmaydi
+  const mc = useMemo(() => (base ? monthCost(base, data) : null), [base, data]);
+  const prods = mc?.prods || data.prods;
+  const mats = mc?.mats || data.mats;
 
   // saqlanmagan o'zgarish — bo'limdan chiqish, chiqib ketish va sahifani yopishda so'raladi (page.js / lib/dirty)
   useEffect(() => {
@@ -57,7 +74,7 @@ export default function AcctTab({ data, notify }) {
 
   // kunlik hisobotdan: mahsulot → oy davomida quyilgan dona
   const computed = useMemo(() => {
-    if (!days) return null;
+    if (!days || !mc) return null;
     const qty = new Map();
     for (const d of days)
       for (const l of d.production) {
@@ -69,31 +86,39 @@ export default function AcctTab({ data, notify }) {
       .filter((x) => x.p)
       .sort((a, b) => (a.p.sort || 0) - (b.p.sort || 0))
       .map(({ p, q }) => rowFor(p, q, mats));
-  }, [days, withBrak, prods, mats]);
+  }, [days, withBrak, prods, mats, mc]);
 
   const load = useCallback(async () => {
     // oy tez almashtirilsa, kech kelgan eski oy javobi yangi oyning jadvali o'rniga tushmasin
     const seq = ++loadSeq.current;
     const stale = () => seq !== loadSeq.current;
     setDays(null);
+    setBase(null);
     setSaved(undefined);
     setForm(null);
     setFormMonth(null);
     setDirty(false);
+    setOpenVer(null);
+    setReason("");
     try {
-      const [d, a] = await Promise.all([api(`/days?month=${month}`), api(`/acct-reports/${month}`)]);
+      const [d, a, b] = await Promise.all([api(`/days?month=${month}`), api(`/acct-reports/${month}`), api(`/finance/prices/${month}`)]);
       if (stale()) return;
+      const m = monthCost(b, data);
       setFormMonth(month);
       setDays(d);
+      setBase(b);
+      setVersions(a.versions || []);
+      setLocked(!!a.locked);
       setSaved(a.report);
+      if (a.report) setWithBrak(!!a.report.withBrak);
       setForm(
         a.report
           ? {
               ...a.report,
-              // eski hisobotlarda QQSsiz narx yo'q — kalkulyatsiyadan olinadi
+              // eski hisobotlarda QQSsiz narx yo'q — shu oy kalkulyatsiyasidan olinadi
               rows: a.report.rows.map((r) => {
-                const p = !r.unitPrice && r.productId && prods.get(r.productId);
-                return p ? { ...r, unitPrice: Math.round(costCard(p, mats).noVat) } : { ...r };
+                const p = !r.unitPrice && r.productId && m.prods.get(r.productId);
+                return p ? { ...r, unitPrice: Math.round(costCard(p, m.mats).noVat) } : { ...r };
               }),
             }
           : { date: today(), otherCosts: 0, ...DEFAULT_SIGNERS, ...(a.lastSigners || {}), rows: null } // rows — kunlik hisobotdan (pastda)
@@ -103,6 +128,8 @@ export default function AcctTab({ data, notify }) {
       notify(e.message);
       setFormMonth(month);
       setDays([]);
+      setBase({ month, source: "current", materials: [], products: [] });
+      setVersions([]);
       setSaved(null);
       setForm({ date: today(), otherCosts: 0, ...DEFAULT_SIGNERS, rows: [] });
     }
@@ -160,12 +187,16 @@ export default function AcctTab({ data, notify }) {
     set({ rows: [...rows, p ? rowFor(p, 1, mats) : { productId: null, name: "", unit: "м3", qty: 0, m3: 0, unitCost: 0, unitPrice: 0 }] });
     setAddId("");
   };
+  // C: saqlangan hisobotda faqat sonlar (soni, m³) yangilanadi — saqlangan narxlar o'zgarmaydi.
+  // Yangi qo'shilgan mahsulot narxi shu oy narxlaridan (muhr yoki narx tarixi) olinadi.
   const refill = () => {
     if (!computed) return;
     if (dirty || saved) {
-      if (!window.confirm(tr("Jadval kunlik hisobot va kalkulyatsiyadan qaytadan to'ldiriladi. Qo'lda kiritilgan o'zgarishlar yo'qoladi. Davom etasizmi?"))) return;
+      if (!window.confirm(tr("Soni va m³ kunlik hisobotdan qaytadan olinadi. Saqlangan narxlar o'zgarmaydi. Kunlik hisobotda yo'q qatorlar olib tashlanadi. Davom etasizmi?"))) return;
     }
-    set({ rows: computed });
+    const old = new Map((form?.rows || []).filter((r) => r.productId).map((r) => [r.productId, r]));
+    set({ rows: computed.map((r) => { const o = old.get(r.productId); return o ? { ...o, qty: r.qty, m3: r.m3 } : r; }) });
+    setReason("Kunlik hisobotdan qayta to'ldirildi (narxlar o'zgarmadi)");
   };
 
   async function save(quiet) {
@@ -174,6 +205,10 @@ export default function AcctTab({ data, notify }) {
     const body = {
       date: form.date,
       otherCosts: totals(rows).other,
+      withBrak,
+      priceSource: mc?.source === "snapshot" ? "snapshot" : mc?.source === "history" ? "history" : "",
+      prices: mc ? priceMap(mc.mats) : {},
+      reason: reason || (saved ? "Qo'lda tahrirlandi" : ""),
       director: form.director,
       chief: form.chief,
       accountant: form.accountant,
@@ -182,6 +217,8 @@ export default function AcctTab({ data, notify }) {
     const doc = await api(`/acct-reports/${month}`, { method: "PUT", body });
     setSaved(doc);
     setDirty(false);
+    setReason("");
+    api(`/acct-reports/${month}`).then((a) => setVersions(a.versions || [])).catch(() => {});
     if (!quiet) notify("Saqlandi");
     return doc;
   }
@@ -202,7 +239,7 @@ export default function AcctTab({ data, notify }) {
     if (rows.some((r) => !String(r.name).trim())) return notify("Mahsulot nomi kiritilmagan qator bor");
     setBusy(share ? "share" : "docx");
     try {
-      if (canAcct && (dirty || !saved)) await save(true); // yuklangan fayl bazadagi hisobot bilan bir xil bo'lsin
+      if (canAcct && (dirty || !saved)) await save(true); // yuklangan fayl bazadagi hisobot bilan bir xil bo'lsin (yopilgan oyda saqlanmaydi)
       const blob = await buildAcctDocx({ month, ...form, rows });
       const r = await deliverDocx(blob, acctFileName(month), { share });
       if (r === "downloaded-fallback") notify("Bu qurilmada ulashish yo'q — fayl yuklab olindi");
@@ -214,7 +251,28 @@ export default function AcctTab({ data, notify }) {
   }
 
   const [y, m] = month.split("-").map(Number);
-  const loading = !form || !form.rows || formMonth !== month;
+  const loading = !form || !form.rows || formMonth !== month || !mc;
+
+  // D: norma bo'yicha sarf (fakt + brak — brakka ketgan material ham sarflangan) va kunlik hisobotdagi haqiqiy sarf
+  const usage = useMemo(() => {
+    if (!days || !mc) return [];
+    const lines = [], actual = new Map();
+    for (const d of days) {
+      for (const l of d.production || []) lines.push({ productId: l.productId, qty: (+l.fact || 0) + (+l.brak || 0) });
+      for (const l of d.materials || []) if (+l.sarf) actual.set(l.materialId, (actual.get(l.materialId) || 0) + +l.sarf);
+    }
+    const norm = consumption(lines, mc.prods, mc.mats, mc.settings);
+    const ids = new Set([...norm.keys(), ...actual.keys()]);
+    return [...ids].map((id) => {
+      const mt = mc.mats.get(id), a = actual.get(id) || 0, n = norm.get(id) || 0;
+      return { id, name: mt?.name || "— o'chirilgan —", unit: mt?.unit || "", group: mt?.group, norm: n, actual: a, diff: a - n, pct: n ? ((a - n) / n) * 100 : null };
+    }).filter((r) => r.group !== "beton" && (r.norm > 0.0005 || r.actual > 0.0005)).sort((a, b) => Math.abs(b.pct ?? 100) - Math.abs(a.pct ?? 100));
+  }, [days, mc]);
+
+  async function showVersion(v) {
+    if (openVer?.version === v) return setOpenVer(null);
+    try { setOpenVer(await api(`/acct-reports/${month}/versions/${v}`)); } catch (e) { notify(e.message); }
+  }
 
   return (
     <section className="sheet acct">
@@ -244,7 +302,7 @@ export default function AcctTab({ data, notify }) {
             <Icon name="share" /> {tr("Ulashish")}
           </button>
           {canAcct && (
-            <button className="btn" onClick={onSave} disabled={loading || !!busy || !dirty}>
+            <button className="btn" onClick={onSave} disabled={loading || !!busy || (!dirty && !!saved) || !rows.length}>
               <Icon name="save" /> {busy === "save" ? tr("Saqlanmoqda…") : tr("Saqlash")}
             </button>
           )}
@@ -260,6 +318,17 @@ export default function AcctTab({ data, notify }) {
               "Jadval kunlik hisobotdagi faktdan (dona), beton hajmi mahsulot normasidan, 1 dona material xarajati va QQSsiz narxi esa kalkulyatsiyadan olinadi. Istalgan katakni tuzatib, «Word (DOCX) yuklab olish»ni bosing — fayl asl shakldagidek chiqadi."
             )}
           </p>
+
+          {locked && <p className="acct-lock" role="status">{tr("Bu oy yopilgan: hisobotni o'zgartirib bo'lmaydi. Word faylni yuklab olish mumkin. To'g'rilash kerak bo'lsa, rahbar «Oyni yopish» bo'limida oyni sababi bilan qayta ochadi.")}</p>}
+
+          <div className={"ph-seal" + (mc?.source === "snapshot" ? " on" : "")}>
+            <span className="ph-seal-ico" aria-hidden="true">{mc?.source === "snapshot" ? "✓" : "…"}</span>
+            <div className="grow">
+              <b>{mc?.source === "snapshot" ? `${tr("Narxlar")}: ${monthName(month)} ${tr("muhri")} (${dmy(mc.snapshotAt)} ${tr("holatiga")})` : `${tr("Narxlar")}: ${monthName(month)} ${tr("uchun kiritilgan narxlar (narx tarixidan)")}`}</b>
+              <small>{saved ? tr("Saqlangan hisobotdagi narxlar o'zgarmaydi. «Qaytadan to'ldirish» faqat sonlarni yangilaydi.") : tr("Hisobotni saqlang — keyin narxlar o'zgarsa ham bu oy hisoboti o'zgarmaydi.")}</small>
+            </div>
+            {navigate && <button type="button" className="btn sm" onClick={() => navigate("finance-prices")}>{tr("Narx tarixi")}</button>}
+          </div>
 
           {drift && (
             <div className="notice">
@@ -304,6 +373,7 @@ export default function AcctTab({ data, notify }) {
                     onChange={(e) => {
                       setWithBrak(e.target.checked);
                       lsSet("pto.acct.brak", e.target.checked);
+                      if (saved) setDirty(true); // belgi hisobotning o'zida saqlanadi — hamma bir xil son ko'radi
                     }}
                   />{" "}
                   {tr("Brakni ham qo'shish")}
@@ -413,6 +483,57 @@ export default function AcctTab({ data, notify }) {
             </div>
           </div>
         </fieldset>
+      )}
+
+      {!loading && (
+        <div className="acct-panels">
+          <section className="fl-card ph-card">
+            <h3>{tr("Versiyalar")}</h3>
+            <p className="ph-sub">{tr("Har saqlash alohida qoladi: qaysi narx bilan, kim saqlagan va jamisi qancha chiqqan")}</p>
+            {!versions.length ? <p className="ph-mut">{tr("Hali saqlanmagan")}</p> : (
+              <ul className="acct-ver">
+                {versions.map((v) => (
+                  <li key={v.version}>
+                    <span className={v.version === saved?.version ? "cur" : ""}>v{v.version}</span>
+                    <span>
+                      <b>{dmyt(v.savedAt)} · {v.savedBy?.name || v.savedBy?.username || ""}</b>
+                      <small>{v.reason}{v.priceSource ? ` · ${tr("narx")}: ${tr(SOURCE[v.priceSource] || v.priceSource)}` : ""}{v.withBrak ? ` · ${tr("brak bilan")}` : ""}</small>
+                      <small>{tr("Material jami")}: {fmt(v.materialTotal)} · {tr("Ish haqi va boshq.")}: {fmt(v.otherTotal)} · {tr("Soni")}: {fmtN(v.qtyTotal)}</small>
+                    </span>
+                    <button type="button" className="btn sm" onClick={() => showVersion(v.version)}>{openVer?.version === v.version ? tr("Yopish") : tr("Ochish")}</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {openVer && (
+              <div className="tbl-wrap" style={{ marginTop: 8 }}>
+                <table className="finance-table ph-table">
+                  <thead><tr><th>{tr("Mahsulot nomi")}</th><th className="n">{tr("Soni")}</th><th className="n">{tr("Material, 1 dona")}</th><th className="n">{tr("Material, jami")}</th></tr></thead>
+                  <tbody>{openVer.rows.map((r, i) => <tr key={i}><td>{r.name}</td><td className="n">{fmtN(r.qty)}</td><td className="n">{fmt(r.unitCost)}</td><td className="n">{fmt(Math.round(+r.unitCost || 0) * (+r.qty || 0))}</td></tr>)}</tbody>
+                </table>
+              </div>
+            )}
+          </section>
+          <section className="fl-card ph-card acct-cmp">
+            <h3>{tr("Norma bo'yicha va haqiqiy sarf")}</h3>
+            <p className="ph-sub">{tr("Norma: (fakt + brak) × sarf normasi. Haqiqiy: kunlik hisobotdagi xomashyo sarfi. 3% dan katta farq sariq.")}</p>
+            {!usage.length ? <p className="ph-mut">{tr("Bu oyda sarf yo'q")}</p> : (
+              <div className="tbl-wrap">
+                <table className="finance-table ph-table">
+                  <thead><tr><th>{tr("Material")}</th><th className="n">{tr("Norma bo'yicha")}</th><th className="n">{tr("Haqiqiy")}</th><th className="n">{tr("Farq")}</th></tr></thead>
+                  <tbody>{usage.map((r) => (
+                    <tr key={r.id} className={r.pct === null || Math.abs(r.pct) > 3 ? "warn-row" : ""}>
+                      <td>{r.name}</td>
+                      <td className="n">{fmtN(r.norm, 3)} {r.unit}</td>
+                      <td className="n">{fmtN(r.actual, 3)} {r.unit}</td>
+                      <td className="n">{r.diff > 0 ? "+" : ""}{fmtN(r.diff, 3)}{r.pct !== null ? ` (${r.pct > 0 ? "+" : ""}${fmtN(r.pct, 1)}%)` : ""}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
       )}
     </section>
   );

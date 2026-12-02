@@ -14,6 +14,7 @@ import acts from './finance-acts.js';
 import periods from './finance-periods.js';
 import cash from './finance-cash.js';
 import profit from './finance-profit.js';
+import prices from './finance-prices.js';
 import { assertMonthOpen } from '../finance-period-lock.js';
 import { validMonth } from '../valid.js';
 const r=Router();
@@ -27,6 +28,7 @@ r.use('/acts',acts);
 r.use('/periods',periods);
 r.use('/cash',cash);
 r.use('/profit',profit);
+r.use('/prices',prices);
 const invoiceCols='id,order_id,number,date,due_date,items,net,vat,amount,note,name,size_bytes,created_at,voided_at,void_reason';
 const scopedOrder=async(c,req)=>{
  if(!isId(req.params.id))throw new ValidationError('Buyurtma topilmadi');

@@ -39,6 +39,7 @@ import MaterialInvoices from "@/components/MaterialInvoices";
 import FinanceOrders from "@/components/FinanceOrders";
 import FinanceCustomers from "@/components/FinanceCustomers";
 import FinanceClose from "@/components/FinanceClose";
+import PriceHistory from "@/components/PriceHistory";
 import FinanceProfit from "@/components/FinanceProfit";
 import FinanceCash from "@/components/FinanceCash";
 import QualityTab from "@/components/QualityTab";
@@ -87,7 +88,8 @@ const financeRoles = ["admin","rahbar","buxgalter"];
 TABS.push(["finance-home","Umumiy holat","Qarzlar, diqqat talab qiladigan hujjatlar va hisob oylari",financeRoles],
   ["finance-settlements","Ta’minotchilar bilan hisob-kitob","Fakturalar, to‘lovlar va avanslar",financeRoles],
   ["finance-customers","Mijozlar","Mijoz bo‘yicha qarz, faktura (QQS bilan), to‘lov va akt sverka",financeRoles],
-  ["finance-close","Oyni yopish","Tekshiruv ro‘yxati, oyni qulflash va qayta ochish",financeRoles]);
+  ["finance-close","Oyni yopish","Tekshiruv ro‘yxati, oyni qulflash va qayta ochish",financeRoles],
+  ["finance-prices","Narx tarixi","Material narxlari oyma-oy va kalkulyatsiyaning eski narxlardagi varianti",financeRoles]);
 TABS.push(["pl","Foyda va zarar","Oy bo‘yicha tushum, xarajatlar va sof foyda",financeRoles],
   ["finance-cash","Kassa va bank","Naqd pul va bank hisobi: kirim, chiqim va qoldiq",financeRoles],
   ["lab","Sifat nazorati","Beton namunalarini sinash: 7 va 28 kunlik natija"]);
@@ -99,14 +101,14 @@ const NAV_GROUPS = [
   { id: "overview", label: "Ish stoli", keys: ["home", "all", "dash", "pl", "month"] },
   { id: "production", label: "Ishlab chiqarish", keys: ["day", "fg", "lab", "cat"] },
   { id: "warehouse", label: "Ombor", keys: ["wh", "moves", "inv", "sup", "stock", "mat"] },
-  { id:'finance',label:'Moliya',keys:['finance-home','finance-customers','finance-settlements','finance-cash','finance-payroll','acct','finance-close','finance-orders','finance-materials','hr-payroll','hr-payments'] },
+  { id:'finance',label:'Moliya',keys:['finance-home','finance-customers','finance-settlements','finance-cash','finance-payroll','acct','finance-close','finance-prices','finance-orders','finance-materials','hr-payroll','hr-payments'] },
   { id: "personnel", label: "Kadrlar bo‘limi", keys: ["hr-overview", "hr", "hr-time", "hr-archive", "hr-leaves", "hr-shifts", "hr-orders", "hr-documents", "hr-equipment", "hr-staff", "hr-reminders", "hr-reports"] },
   { id: "orders", label: "Buyurtmalar", keys: ["ord", "plan", "cost"] },
   { id: "management", label: "Boshqaruv", keys: ["veh", "targets", "glossary", "admin"] },
 ];
 // Moliya menyusi 6 bo'lim: qolganlari bo'lim ichida yorliq bo'lib ochiladi (menyuda ko'rinmaydi)
-const FINANCE_PARENT = { "acct": "finance-close", "finance-orders": "finance-customers", "finance-materials": "finance-settlements", "hr-payroll": "finance-payroll", "hr-payments": "finance-payroll" };
-const FINANCE_SUBTABS = { "finance-customers": [["finance-customers", "Mijozlar"], ["finance-orders", "Buyurtmalar bo‘yicha"]], "finance-settlements": [["finance-settlements", "Ta’minotchilar"], ["finance-materials", "Material fakturalari"]], "finance-payroll": [["finance-payroll", "Vedomost"], ["hr-payroll", "Hisoblash"], ["hr-payments", "To‘lovlar"]], "finance-close": [["finance-close", "Oyni yopish"], ["acct", "Material hisoboti"]] };
+const FINANCE_PARENT = { "acct": "finance-close", "finance-prices": "finance-close", "finance-orders": "finance-customers", "finance-materials": "finance-settlements", "hr-payroll": "finance-payroll", "hr-payments": "finance-payroll" };
+const FINANCE_SUBTABS = { "finance-customers": [["finance-customers", "Mijozlar"], ["finance-orders", "Buyurtmalar bo‘yicha"]], "finance-settlements": [["finance-settlements", "Ta’minotchilar"], ["finance-materials", "Material fakturalari"]], "finance-payroll": [["finance-payroll", "Vedomost"], ["hr-payroll", "Hisoblash"], ["hr-payments", "To‘lovlar"]], "finance-close": [["finance-close", "Oyni yopish"], ["acct", "Material hisoboti"], ["finance-prices", "Narx tarixi"]] };
 const groupFor = (key) => NAV_GROUPS.find((group) => group.keys.includes(key));
 // Kuzatuvchi va kurator pulni ko'rmaydi: faqat ombor qoldig'i, kunlik reja/fakt/brak, kirim-chiqim, buyurtmalar va reja
 const NO_MONEY_TABS = ["home", "day", "month", "wh", "moves", "fg", "ord", "plan", "lab"];
@@ -562,7 +564,8 @@ function App() {
               {active === "finance-payroll" && <FinancePayroll data={data} notify={notify} openForm={openForm} onManage={()=>chooseTab('hr-payroll')}/>}
               {active === "finance-materials" && <MaterialInvoices data={data} notify={notify} openForm={openForm} onSaved={bump}/>}
               {active === "finance-orders" && <FinanceOrders onImported={()=>Promise.all([reloadProducts(),reloadOrders()])} data={data} notify={notify} openForm={openForm}/>}
-              {active === "acct" && <AcctTab data={data} notify={notify} />}
+              {active === "acct" && <AcctTab data={data} notify={notify} navigate={chooseTab} />}
+              {active === "finance-prices" && <PriceHistory data={data} />}
               {active === "pl" && <FinanceProfit user={user} notify={notify} company={settings?.company} />}
               {active === "finance-cash" && <FinanceCash notify={notify} openForm={openForm} company={settings?.company} />}
               {active === "lab" && <QualityTab data={data} notify={notify} openForm={openForm} />}

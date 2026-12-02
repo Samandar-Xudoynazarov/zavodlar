@@ -14,6 +14,7 @@ import { deliverTelegramNotification } from "../telegram.js";
 import { assertInvoiceCoverage, financeLock } from "../finance-integrity.js";
 import { canonicalCustomer, cleanCustomerName, customerKey } from "../customer-name.js";
 import { archiveDispatch, sendPdf } from "../dispatch.js";
+import { assertMonthOpen } from "../finance-period-lock.js";
 const r = Router();
 const OPEN0 = "0000-00-00";
 
@@ -53,6 +54,8 @@ r.put("/days/:date", async (req, res) => {
   const { before, doc, notificationId } = await tx(async (c) => {
   await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,9473))", [req.factoryId]);
   await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`day:${req.factoryId}:${date}`]);
+  // yopilgan moliyaviy oyning kunlik hisoboti (fakt, sarf, jo'natish) o'zgarmaydi — material hisoboti shunga tayanadi
+  await assertMonthOpen(c, req.factoryId, date);
   const before = await one("SELECT * FROM days WHERE factory_id = $1 AND date = $2", [req.factoryId, date], c);
   if(Object.hasOwn(b,'baseVersion')&&(!Number.isInteger(b.baseVersion)||b.baseVersion!==(before?.version||0)))throw new ConflictError('Hisobot o‘zgargan. Qayta yuklang');
   if (checkVer && before && new Date(before.updatedAt).getTime() !== base)
@@ -129,7 +132,7 @@ r.put("/days/:date", async (req, res) => {
   res.json(doc);
 });
 r.delete("/days/:date", async (req, res) => {
-  const doc = await tx(async c=>{await financeLock(c,req.factoryId);await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',['day:'+req.factoryId+':'+req.params.date]);await assertInvoiceCoverage(c,req.factoryId,{date:String(req.params.date),shipments:[]});return one("DELETE FROM days WHERE factory_id = $1 AND date = $2 RETURNING *", [req.factoryId, String(req.params.date)],c);});
+  const doc = await tx(async c=>{await financeLock(c,req.factoryId);await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',['day:'+req.factoryId+':'+req.params.date]);await assertMonthOpen(c,req.factoryId,String(req.params.date));await assertInvoiceCoverage(c,req.factoryId,{date:String(req.params.date),shipments:[]});return one("DELETE FROM days WHERE factory_id = $1 AND date = $2 RETURNING *", [req.factoryId, String(req.params.date)],c);});
   if (!doc) return notFound(res);
   await audit(req, { action: "delete", entity: "day", entityId: doc.date, label: doc.date, before: doc });
   res.json({ ok: true });

@@ -525,6 +525,26 @@ export const RU_EXTRA = {
   "{n} barobar ko'p": "в {n} раза больше",
   "yan": "янв", "fev": "фев", "mar": "мар", "apr": "апр", "may": "май", "iyun": "июн",
   "iyul": "июл", "avg": "авг", "sen": "сен", "okt": "окт", "noy": "ноя", "dek": "дек",
+  // narx tarixi va material hisoboti versiyalari
+  "Soni va m³ kunlik hisobotdan qaytadan olinadi. Saqlangan narxlar o'zgarmaydi. Kunlik hisobotda yo'q qatorlar olib tashlanadi. Davom etasizmi?": "Количество и м³ будут заново взяты из ежедневного отчёта. Сохранённые цены не изменятся. Строки, которых нет в ежедневном отчёте, будут удалены. Продолжить?",
+  "Bu oy yopilgan: hisobotni o'zgartirib bo'lmaydi. Word faylni yuklab olish mumkin. To'g'rilash kerak bo'lsa, rahbar «Oyni yopish» bo'limida oyni sababi bilan qayta ochadi.": "Месяц закрыт: отчёт изменить нельзя. Файл Word можно скачать. Если нужна правка, руководитель открывает месяц заново в разделе «Закрытие месяца» с указанием причины.",
+  "Narxlar": "Цены",
+  "muhri": "— зафиксированы",
+  "uchun kiritilgan narxlar (narx tarixidan)": "— введённые цены (из истории цен)",
+  "Saqlangan hisobotdagi narxlar o'zgarmaydi. «Qaytadan to'ldirish» faqat sonlarni yangilaydi.": "Цены в сохранённом отчёте не меняются. «Заполнить заново» обновляет только количество.",
+  "Hisobotni saqlang — keyin narxlar o'zgarsa ham bu oy hisoboti o'zgarmaydi.": "Сохраните отчёт — тогда изменение цен не повлияет на отчёт этого месяца.",
+  "Narx tarixi": "История цен",
+  "Versiyalar": "Версии",
+  "Har saqlash alohida qoladi: qaysi narx bilan, kim saqlagan va jamisi qancha chiqqan": "Каждое сохранение остаётся отдельно: с какими ценами, кто сохранил и какой итог",
+  "Hali saqlanmagan": "Ещё не сохранён",
+  "brak bilan": "с браком",
+  "Material jami": "Материалы, итого",
+  "Norma bo'yicha va haqiqiy sarf": "Расход по норме и фактический",
+  "Norma: (fakt + brak) × sarf normasi. Haqiqiy: kunlik hisobotdagi xomashyo sarfi. 3% dan katta farq sariq.": "Норма: (факт + брак) × норма расхода. Факт: расход сырья из ежедневного отчёта. Разница больше 3% выделена жёлтым.",
+  "Bu oyda sarf yo'q": "В этом месяце расхода нет",
+  "Haqiqiy": "Фактически",
+  "Narx qaysi oy uchun": "Цена за какой месяц",
+  "Narx tarixiga yoziladi. O'tgan oy tanlansa, o'sha oy material hisoboti shu narx bilan chiqadi.": "Записывается в историю цен. Если выбран прошлый месяц, отчёт по материалам за тот месяц будет с этой ценой.",
 };
 
 // Kirillcha: avtomatik o'girish noto'g'ri chiqadigan satrlar

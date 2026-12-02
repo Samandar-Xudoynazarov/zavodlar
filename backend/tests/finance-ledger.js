@@ -71,6 +71,9 @@ try {
  assert.equal((await call('/finance/periods/2099-01/lock','POST',{})).status,400,'kelajak oy');
  const check=await call('/finance/periods/2026-10/checklist');assert.equal(check.status,200);
  assert.equal(check.body.checks.find(c=>c.key==='invoices').status,'bad','jo‘natilgan 6+2, faktura 3');assert.equal(check.body.checks.find(c=>c.key==='prices').status,'ok');
+ assert.equal(check.body.checks.find(c=>c.key==='acctReport').status,'bad','material hisoboti saqlanmagan');
+ assert.equal((await call('/finance/periods/2026-10/lock','POST',{note:'Oktyabr hisoboti topshirildi'},users.buxgalter)).status,400,'material hisobotisiz oy yopilmaydi');
+ assert.equal((await call('/acct-reports/2026-10','PUT',{date:'2026-11-02',rows:[]},users.buxgalter)).status,200);
  assert.equal((await call('/finance/periods/2026-10/lock','POST',{note:'Oktyabr hisoboti topshirildi'},users.buxgalter)).status,200);
  assert.equal((await call('/finance/periods/2026-10/lock','POST',{})).status,409);
  assert.equal((await call('/finance/customers/receipts','POST',{requestId:crypto.randomUUID(),customer:'Mijoz A',date:'2026-10-15',amount:10})).status,409);

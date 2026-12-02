@@ -10,12 +10,13 @@ import { financeLock } from '../finance-integrity.js';
 import { listLocks, requireMonth, monthLabel } from '../finance-period-lock.js';
 import { loadFinance } from './finance-customers.js';
 import { audit } from '../audit.js';
+import { saveSnapshot } from '../price-history.js';
 
 const r = Router();
 const REOPEN_ROLES = ['admin', 'rahbar'];
 
 /** Oy yopilishidan oldingi tekshiruvlar (sof funksiya). status: ok | warn | bad */
-export function monthChecklist({ month, orders, shipments, invoices, receipts, materialInvoices = [], payroll = null }) {
+export function monthChecklist({ month, orders, shipments, invoices, receipts, materialInvoices = [], payroll = null, acctReport, lastPriceChange = null, snapshot = null, materialCount = 0 }) {
   const end = monthEnd(month), inMonth = (d) => String(d || '').slice(0, 7) === month;
   const orderById = new Map(orders.map((o) => [o.id, o]));
   const shipped = new Map(), invoiced = new Map(), touched = new Set();
@@ -44,9 +45,23 @@ export function monthChecklist({ month, orders, shipments, invoices, receipts, m
     { key: 'prices', status: noPrice.size ? 'bad' : 'ok', title: noPrice.size ? `${noPrice.size} ta buyurtmada sotuv narxi kiritilmagan` : 'Jo‘natilgan mahsulotlarning sotuv narxi bor', detail: noPrice.size ? names(noPrice) + ' · tannarx bilan hisoblanmaydi' : '', go: 'ord' },
     { key: 'receipts', status: noDoc ? 'warn' : 'ok', title: noDoc ? `${noDoc} ta bank/karta to‘lovida hujjat raqami yo‘q` : 'To‘lovlarda hujjat raqami bor', detail: `${monthReceipts.length} ta to‘lov`, go: 'finance-customers' },
     { key: 'materials', status: noPdf ? 'warn' : 'ok', title: noPdf ? `${noPdf} ta material fakturasining PDF nusxasi yo‘q` : 'Material fakturalari PDF bilan', detail: `${monthMat.length} ta faktura`, go: 'finance-materials' },
+    ...(acctReport === undefined ? [] : [acctCheck({ acctReport, lastPriceChange }), {
+      key: 'priceSnapshot', status: 'ok',
+      title: snapshot ? `Material narxlari va kalkulyatsiyalar muhrlangan (${fmtDay(snapshot.updatedAt || snapshot.createdAt)})` : `Oy yopilganda ${materialCount} ta material narxi va kalkulyatsiyalar muhrlanadi`,
+      detail: snapshot ? 'Keyingi oy narxlari bu oy hisobotiga tushmaydi' : '', go: 'finance-prices',
+    }]),
     { key: 'payroll', status: payroll && ['approved', 'closed'].includes(payroll.status) ? 'ok' : 'warn', title: !payroll ? 'Oylik hisobi ochilmagan' : payroll.status === 'closed' ? 'Oylik yopilgan' : payroll.status === 'approved' ? 'Oylik tasdiqlangan' : 'Oylik hali tasdiqlanmagan (qoralama)', detail: '', go: 'finance-payroll' },
   ];
   return { month, checks, ready: checks.every((c) => c.status !== 'bad') };
+}
+
+const fmtDay = (d) => { const x = new Date(d); return isNaN(x) ? '' : new Date(x.getTime() + 5 * 36e5).toISOString().slice(0, 10).split('-').reverse().join('.'); };
+/** Material hisoboti tekshiruvi: saqlanmagan bo'lsa oy yopilmaydi; saqlangandan keyin shu oy narxi o'zgargan bo'lsa — ogohlantirish */
+export function acctCheck({ acctReport, lastPriceChange }) {
+  if (!acctReport) return { key: 'acctReport', status: 'bad', title: 'Material hisoboti saqlanmagan', detail: 'Saqlanmaguncha oy yopilmaydi: hisobot shu oy narxlari bilan saqlanib qolishi kerak', go: 'acct' };
+  if (lastPriceChange && new Date(lastPriceChange) > new Date(acctReport.updatedAt))
+    return { key: 'acctReport', status: 'warn', title: 'Hisobot saqlangandan keyin shu oy material narxi o‘zgargan', detail: `v${acctReport.version} · ${fmtDay(acctReport.updatedAt)}. Hisobotni ochib, narxlarni tekshirib qayta saqlang`, go: 'acct' };
+  return { key: 'acctReport', status: 'ok', title: `Material hisoboti saqlangan (v${acctReport.version} · ${fmtDay(acctReport.updatedAt)})`, detail: '', go: 'acct' };
 }
 
 r.get('/', async (req, res) => {
@@ -61,6 +76,10 @@ r.get('/:month/checklist', async (req, res) => {
     d.materialInvoices = await rows('SELECT id,date,size_bytes,voided_at FROM material_invoices WHERE factory_id=$1 AND left(date,7)=$2', [req.factoryId, month], c);
     d.payroll = await one('SELECT status FROM hr_months WHERE factory_id=$1 AND month=$2', [req.factoryId, month], c);
     d.lock = await one('SELECT month,locked_at,locked_by,note,reopened_at,reopened_by,reopen_reason FROM finance_period_locks WHERE factory_id=$1 AND month=$2', [req.factoryId, month], c);
+    d.acctReport = await one('SELECT version,updated_at FROM acct_reports WHERE factory_id=$1 AND month=$2', [req.factoryId, month], c);
+    d.lastPriceChange = (await one('SELECT max(changed_at) AS at FROM material_price_history WHERE factory_id=$1 AND month=$2', [req.factoryId, month], c))?.at || null;
+    d.snapshot = await one('SELECT created_at,updated_at FROM finance_month_snapshots WHERE factory_id=$1 AND month=$2', [req.factoryId, month], c);
+    d.materialCount = (await one('SELECT count(*) AS n FROM materials WHERE factory_id=$1 AND NOT archived', [req.factoryId], c)).n;
     return d;
   });
   res.json({ ...monthChecklist({ ...data, month }), lock: data.lock });
@@ -73,6 +92,11 @@ r.post('/:month/lock', async (req, res) => {
     await financeLock(c, req.factoryId);
     const old = await one('SELECT month,reopened_at FROM finance_period_locks WHERE factory_id=$1 AND month=$2 FOR UPDATE', [req.factoryId, month], c);
     if (old && !old.reopenedAt) throw new ConflictError(`${monthLabel(month)} allaqachon yopilgan`);
+    // A: material hisoboti saqlanmagan oy yopilmaydi
+    if (!(await one('SELECT 1 AS ok FROM acct_reports WHERE factory_id=$1 AND month=$2', [req.factoryId, month], c)))
+      throw new ValidationError(`Avval ${monthLabel(month)} material hisobotini saqlang («Material hisoboti» bo‘limi). Saqlanmagan hisobotga keyingi oy narxlari tushib qolishi mumkin`);
+    // narxlar va kalkulyatsiyalar muhrlanadi
+    await saveSnapshot(c, req.factoryId, month, actor(req));
     return one(`INSERT INTO finance_period_locks(factory_id,month,locked_by,note) VALUES($1,$2,$3,$4)
       ON CONFLICT(factory_id,month) DO UPDATE SET locked_at=now(),locked_by=EXCLUDED.locked_by,note=EXCLUDED.note,reopened_at=NULL,reopened_by=NULL,reopen_reason=''
       RETURNING month,locked_at,locked_by,note,reopened_at,reopen_reason`, [req.factoryId, month, actor(req), text(req.body?.note, 500)], c);

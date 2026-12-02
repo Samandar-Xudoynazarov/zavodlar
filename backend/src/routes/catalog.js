@@ -3,10 +3,14 @@ import { Router } from "express";
 import { q, one, rows, tx } from "../db.js";
 import { WRITE_ROLES } from "../auth.js";
 import { audit } from "../audit.js";
-import { SPEC, clean, insertSql, updateSql, calc as cleanCalc, isId, validDate, ValidationError } from "../valid.js";
+import { SPEC, clean, insertSql, updateSql, calc as cleanCalc, isId, validDate, ValidationError, ConflictError } from "../valid.js";
 import { getSettings, notFound } from "../common.js";
 import { DEFAULT_SCHEMES, assignSchemes } from "../schemes.js";
 import { planConfig } from "../plan.js";
+import { recordPriceChange, currentMonth, prevMonth } from "../price-history.js";
+import { assertMonthOpen } from "../finance-period-lock.js";
+import { validMonth } from "../valid.js";
+import { who } from "../common.js";
 
 const r = Router();
 const contains = (key, id) => JSON.stringify([{ [key]: id }]);
@@ -30,7 +34,12 @@ r.post("/materials", async (req, res) => {
   const data = clean(SPEC.material, only ? { ...Object.fromEntries(only.map((k) => [k, req.body?.[k]])), unit: req.body?.unit } : req.body);
   if (req.body?.sort === undefined) data.sort = (await q("SELECT COALESCE(max(sort), 0) + 1 AS n FROM materials WHERE factory_id = $1", [req.factoryId])).rows[0].n;
   const s = insertSql("materials", { factoryId: req.factoryId, ...data });
-  const doc = await one(s.text, s.values);
+  const doc = await tx(async (c) => {
+    const d = await one(s.text, s.values, c);
+    // narx tarixi: material qaysi narx bilan yaratilgani
+    if (+d.price > 0) await recordPriceChange(c, { factoryId: req.factoryId, materialId: d.id, oldPrice: null, newPrice: d.price, month: currentMonth(), user: who(req.user), source: "create" });
+    return d;
+  });
   await audit(req, { action: "create", entity: "material", entityId: doc.id, label: doc.name, after: doc });
   res.status(201).json(doc);
 });
@@ -45,8 +54,23 @@ r.put("/materials/:id", async (req, res) => {
     if (used) throw new ValidationError("Materialda ombor tarixi bor — o'lchov birligini o'zgartirib bo'lmaydi. Yangi material yarating.");
   }
   if (!Object.keys(data).length) return res.json(before);
+  const priceChanged = data.price !== undefined && +data.price !== +before.price;
+  // narx qaysi oydan amal qiladi: tanlanmasa — joriy oy. Yopilgan oy narxini o'zgartirib bo'lmaydi.
+  const now = currentMonth();
+  const priceMonth = validMonth(req.body?.priceMonth) ? req.body.priceMonth : now;
+  if (priceChanged && priceMonth !== now && priceMonth !== prevMonth(now)) throw new ValidationError("Narx faqat joriy yoki o'tgan oy uchun kiritiladi");
   const s = updateSql("materials", req.params.id, req.factoryId, data);
-  const doc = await one(s.text, s.values);
+  const doc = await tx(async (c) => {
+    if (priceChanged) {
+      await assertMonthOpen(c, req.factoryId, priceMonth);
+      // o'tgan oy narxi: shu materialga keyingi oy narxi allaqachon kiritilgan bo'lsa, katalogdagi joriy narx buzilmasin
+      if (priceMonth < now && (await one("SELECT 1 AS x FROM material_price_history WHERE factory_id = $1 AND material_id = $2 AND month > $3 AND source <> 'create' LIMIT 1", [req.factoryId, before.id, priceMonth], c)))
+        throw new ConflictError("Bu materialga keyingi oy narxi allaqachon kiritilgan. O'tgan oy narxini o'zgartirib bo'lmaydi — buxgalter bilan kelishib, joriy oy narxini kiriting");
+    }
+    const d = await one(s.text, s.values, c);
+    if (priceChanged) await recordPriceChange(c, { factoryId: req.factoryId, materialId: d.id, oldPrice: before.price, newPrice: d.price, month: priceMonth, user: who(req.user) });
+    return d;
+  });
   await audit(req, { action: "update", entity: "material", entityId: doc.id, label: doc.name, before, after: doc });
   res.json(doc);
 });

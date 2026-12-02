@@ -5,7 +5,12 @@ import { autoKgPerM } from "@/lib/metal";
 import { useEffect, useRef, useState } from "react";
 import { useUser } from "@/lib/role";
 import { api } from "@/lib/api";
-import { GROUPS, fmt, fmtN, priceOf } from "@/lib/calc";
+import { GROUPS, fmt, fmtN, priceOf, today } from "@/lib/calc";
+
+// Narx qaysi oydan amal qiladi: joriy oy yoki o'tgan oy (masalan, 1–5 kunlari o'tgan oy xarid narxi kiritiladi)
+const MONTHS_UZ = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+const prevMonthOf = (m) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo - 2, 1)).toISOString().slice(0, 7); };
+const monthUz = (m) => `${MONTHS_UZ[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
 import DeleteButton from "./DeleteButton";
 
 const groupLabel = Object.fromEntries(GROUPS);
@@ -57,9 +62,11 @@ function MaterialEditor({ material, open, onClose, data, notify, onSaved }) {
   const ref = useRef(null);
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [priceMonth, setPriceMonth] = useState(() => today().slice(0, 7));
   useEffect(() => {
     const el = ref.current;
     if (open) {
+      setPriceMonth(today().slice(0, 7));
       setD(
         material
           ? JSON.parse(JSON.stringify(material))
@@ -74,7 +81,7 @@ function MaterialEditor({ material, open, onClose, data, notify, onSaved }) {
     setBusy(true);
     const clean = (arr) => (arr || []).filter((l) => l.materialId).map((l) => ({ materialId: l.materialId, norm: +l.norm || 0 }));
     const body = { name: d.name.trim(), unit: d.unit.trim(), group: d.group, price: +d.price || 0, stock: d.stock, electrodeBase: d.electrodeBase, isElectrode: Boolean(d.isElectrode), recipe: clean(d.recipe), writeoff: clean(d.writeoff),
-      kgPerM: d.kgPerM === "" || d.kgPerM === null || d.kgPerM === undefined ? null : +d.kgPerM || null };
+      kgPerM: d.kgPerM === "" || d.kgPerM === null || d.kgPerM === undefined ? null : +d.kgPerM || null, priceMonth };
     try {
       if (material?.id) await api(`/materials/${material.id}`, { method: "PUT", body });
       else await api("/materials", { method: "POST", body });
@@ -125,6 +132,15 @@ function MaterialEditor({ material, open, onClose, data, notify, onSaved }) {
                 <label htmlFor="me-price">{tr("Narx")} <span className="u">{tr("(so'm /")} {d.unit || "birlik"})</span>
                 </label>
                 <input id="me-price" type="number" step="any" min="0" value={d.price} onChange={(e) => setD({ ...d, price: e.target.value })} />
+              </div>
+            )}
+            {!isBeton && material?.id && +d.price !== +material.price && (
+              <div className="field">
+                <label htmlFor="me-price-month">{tr("Narx qaysi oy uchun")}</label>
+                <select id="me-price-month" value={priceMonth} onChange={(e) => setPriceMonth(e.target.value)}>
+                  {[today().slice(0, 7), prevMonthOf(today().slice(0, 7))].map((m) => <option key={m} value={m}>{monthUz(m)}</option>)}
+                </select>
+                <span className="hint">{tr("Narx tarixiga yoziladi. O'tgan oy tanlansa, o'sha oy material hisoboti shu narx bilan chiqadi.")}</span>
               </div>
             )}
             {/^(кг|kg|т|t|тонна)$/i.test(String(d.unit || "").trim()) && (() => {

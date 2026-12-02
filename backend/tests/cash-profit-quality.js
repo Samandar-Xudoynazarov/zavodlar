@@ -67,6 +67,7 @@ try {
  assert.equal((await call('/finance/cash/accounts/'+bank.body.id,'PUT',{archived:true})).status,200);
  assert.equal((await entry({accountId:bank.body.id})).status,409);
  // oy yopilsa
+ assert.equal((await call('/acct-reports/2026-10','PUT',{rows:[]})).status,200);
  assert.equal((await call('/finance/periods/2026-10/lock','POST',{note:'test'})).status,200);
  assert.equal((await entry({date:'2026-10-20'})).status,409);
  assert.equal((await call('/finance/cash/entries/'+a1.body.id+'/void','POST',{reason:'xato kiritilgan'})).status,409);

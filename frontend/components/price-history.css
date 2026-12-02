@@ -1,0 +1,40 @@
+/* Narx tarixi, oylik muhr va material hisoboti versiyalari */
+.ph-seal{display:flex;gap:12px;align-items:center;border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:11px 14px;margin:0 0 14px}
+.ph-seal.on{border-color:var(--accent);background:var(--accent-soft)}
+.ph-seal b{display:block;font-size:14px}.ph-seal small{color:var(--ink-2);font-size:13px}
+.ph-seal-ico{flex:none;width:34px;height:34px;border-radius:50%;border:2px solid var(--ink-3);display:grid;place-items:center;font-weight:800;color:var(--ink-3)}
+.ph-seal.on .ph-seal-ico{border-color:var(--accent);color:var(--accent)}
+.ph-seal .grow{flex:1 1 240px}
+.ph-split{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr);gap:14px;align-items:start}
+.ph-card h3{margin:0 0 2px;font-size:16px}
+.ph-sub{margin:0 0 10px;color:var(--ink-3);font-size:13px}
+.ph-mut{color:var(--ink-3)}
+.ph-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:flex-start}
+.ph-search{font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);min-width:0;max-width:220px}
+.ph-tl{list-style:none;margin:0;padding:0}
+.ph-tl li{display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:4px 10px;padding:9px 0;border-top:1px solid var(--line);align-items:baseline}
+.ph-tl li:first-child{border-top:0}
+.ph-tl small{display:block;color:var(--ink-3);font-size:12.5px}
+.ph-d{color:var(--ink-2);font-size:13px}
+.ph-money,.ph-table .n{font-variant-numeric:tabular-nums}
+.ph-pct{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.ph-pct.up{color:var(--bad)}.ph-pct.down{color:var(--ok)}
+.ph-row{cursor:pointer}.ph-row.sel td{background:var(--accent-soft)}
+.ph-controls{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px}
+.ph-controls label{display:grid;gap:4px;font-size:13px;color:var(--ink-2);font-weight:600}
+.ph-controls select{font-size:15px;min-width:200px}
+.ph-kpis{margin-bottom:12px}
+.ph-changes{margin-top:12px;font-size:13px;color:var(--ink-2)}.ph-changes ul{margin:4px 0 0;padding-left:18px}
+.ph-tabs .btn{min-height:40px}
+/* Material hisoboti */
+.acct-panels{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.acct-ver{list-style:none;margin:0;padding:0}
+.acct-ver li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line);align-items:center}
+.acct-ver li:first-child{border-top:0}
+.acct-ver small{display:block;color:var(--ink-3);font-size:12.5px}
+.acct-ver .cur{font-weight:800;color:var(--accent)}
+.acct-cmp .warn-row td{background:var(--signal-soft)}
+.acct-lock{border:1px solid var(--bad);background:var(--bad-soft);color:var(--bad);border-radius:10px;padding:10px 14px;font-weight:600}
+@media(max-width:980px){.ph-split,.acct-panels{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.ph-tl li{grid-template-columns:minmax(0,1fr) auto}.ph-tl .ph-d{grid-column:1/-1}.ph-search{max-width:none;width:100%}}
+.finance-module .tbl-wrap.ph-scroll{overflow-x:auto}
+.ph-table th,.ph-table td{white-space:nowrap}

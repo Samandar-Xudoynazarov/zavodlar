@@ -22,7 +22,8 @@ export function money(n) {
 }
 /** 66.15 → «66,15»; d — kasr xonalari soni (ortiqcha nollar olib tashlanadi, lekin kamida `min`) */
 export function dec(n, d = 2, min = 0) {
-  const v = +n || 0;
+  // 2.005 kabi sonlar toFixed'da pastga yaxlitlanmasin (ikkilik kasr xatosi): avval aniq yaxlitlanadi
+  const v = Math.round(((+n || 0) + Number.EPSILON * Math.sign(+n || 0)) * 10 ** d) / 10 ** d;
   let s = v.toFixed(d);
   if (d > min) s = s.replace(new RegExp(`0{1,${d - min}}$`), "").replace(/\.$/, "");
   const [i, f] = s.split(".");
@@ -94,7 +95,7 @@ export async function buildAcctDocx(r) {
         N: String(i + 1),
         NOMI: x.name,
         BIRLIK: x.unit || "м3",
-        M3: dec(x.m3, 2, 1),
+        M3: dec(x.m3, 3, 2), // jami ham 3 xonada — qatorlar yig'indisi jamiga teng chiqadi
         NARX: money(x.unitCost),
         SUMMA: money(Math.round(+x.unitCost || 0) * (+x.qty || 0)),
         SONI: String(+x.qty || 0),
