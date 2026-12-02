@@ -10,7 +10,7 @@ import { openPdf } from "@/lib/finance-files";
 import { exportSheets } from "@/lib/xlsx-export";
 import ContractReview from "./ContractReview";
 import SupplierMaterials from "./SupplierMaterials";
-import { money, short, Tag, Pipe, Legend, ddmm } from "./FinanceUi";
+import { money, short, Tag, Pipe, Legend, ddmm, Kpi } from "./FinanceUi";
 import "./supplier-settlements.css";
 
 const base = "/finance/supplier-settlements";
@@ -222,6 +222,18 @@ export default function SupplierSettlements({ company, notify, openForm, factory
         <button className="btn primary" onClick={() => setReview(true)}>+ {t("Shartnoma")}</button></div></div>
     {error && <p className="err" role="alert">{t(error)} <button className="btn sm" onClick={refresh}>{t("Qayta urinish")}</button></p>}
     {!list ? !error && <p className="loading" role="status">{t("Yuklanmoqda…")}</p> : <>
+      {(() => {
+        // Umumiy holat: barcha ta'minotchilar bo'yicha (boshlang'ich qoldiq qarzga kiradi)
+        const tot = (fn) => Math.round(all.reduce((s, x) => s + (+fn(x) || 0), 0) * 100) / 100;
+        const owe = tot((x) => Math.max(0, x.debt - x.advance)), adv = tot((x) => Math.max(0, x.advance - x.debt));
+        const late = all.filter((x) => x.overdue > 0).length;
+        return <div className="fl-kpis settle-kpis">
+          <Kpi label={t("Olganlarimiz")} value={money(tot((x) => x.invoiced))} sub={t("Fakturalar bo‘yicha, so‘m")} />
+          <Kpi label={t("To‘laganlarimiz")} value={money(tot((x) => x.paid))} sub={t("Barcha to‘lovlar, so‘m")} tone="ok" />
+          <Kpi label={t("Qarzimiz")} value={money(owe)} sub={late ? late + " " + t("ta ta’minotchida muddati o‘tgan") + " · " + short(tot((x) => x.overdue)) : t("Muddati o‘tgan qarz yo‘q")} tone={owe > 0 ? "sig" : "ok"} />
+          <Kpi label={t("Berilgan avans")} value={money(adv)} sub={t("Hali mol kelmagan to‘lovlar")} tone="acc" />
+        </div>;
+      })()}
       <div className="fl-chips" role="group" aria-label={t("Holat bo‘yicha")}>{groups.map(([k, l, xs]) => <button key={k} className="fl-chip" aria-pressed={filter === k} onClick={() => setFilter(k)}><b>{t(l)} · {xs.length}</b><span>{short(xs.reduce((s, x) => s + Math.max(0, x.debt - x.advance), 0))} {t("qarz")}</span></button>)}</div>
       <div className="fl-split">
         <div><input className="fl-search" type="search" placeholder={t("Ta’minotchi nomi yoki STIR…")} aria-label={t("Ta’minotchini qidirish")} value={query} onChange={(e) => setQuery(e.target.value)} />

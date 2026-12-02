@@ -10,7 +10,7 @@ import NakladnoyDialog from "./NakladnoyDialog";
 import ReportSigners from "./ReportSigners";
 
 import { addDaySheet, deliver, newWorkbook, pickRows } from "@/lib/excel";
-import { BRAK_REASONS, consumption, fmtDate, fmtN, lsGet, lsSet, productOptions, round, shiftDate, today } from "@/lib/calc";
+import { BRAK_REASONS, concreteVolume, consumption, fmtDate, fmtN, lsGet, lsSet, productOptions, round, shiftDate, today } from "@/lib/calc";
 
 const num = (v) => (v === "" || v === null || v === undefined ? 0 : +v || 0);
 const emptyProd = () => ({ productId: "", plan: "", fact: "", brak: "", brakReason: "", note: "" });
@@ -337,12 +337,12 @@ export default function DayTab({ data, notify, onSaved, onDirtyChange, version }
   const brakSum = prod.reduce((s, r) => s + num(r.brak), 0);
   const shippedSum = [...shipBy.values()].reduce((s, qty) => s + qty, 0);
   const completion = planSum ? (factSum / planSum) * 100 : null;
-  // Kvadratura (m²): har mahsulotning «m² / dona» qiymati × reja va sifatli fakt
-  const areaOf = (id) => +prods.get(id)?.area || 0;
+  // Kubatura (m³ beton): har mahsulotning beton hajmi (sarf normasidagi «Beton» guruhidagi materiallar, m³/dona) × reja va sifatli fakt
+  const volOf = (id) => concreteVolume(prods.get(id), mats);
   const areaRows = prod.filter((r) => r.productId && (num(r.plan) || num(r.fact)));
-  const planArea = areaRows.reduce((s, r) => s + num(r.plan) * areaOf(r.productId), 0);
-  const factArea = areaRows.reduce((s, r) => s + num(r.fact) * areaOf(r.productId), 0);
-  const noArea = [...new Set(areaRows.filter((r) => !areaOf(r.productId)).map((r) => r.productId))];
+  const planArea = areaRows.reduce((s, r) => s + num(r.plan) * volOf(r.productId), 0);
+  const factArea = areaRows.reduce((s, r) => s + num(r.fact) * volOf(r.productId), 0);
+  const noArea = [...new Set(areaRows.filter((r) => !volOf(r.productId)).map((r) => r.productId))];
   const areaPct = planArea ? (factArea / planArea) * 100 : null;
   const saveState = saving
     ? tr("Saqlanmoqda…")
@@ -466,23 +466,23 @@ export default function DayTab({ data, notify, onSaved, onDirtyChange, version }
             </div>
           </div>
 
-          <div className={`day-area-card no-print${areaPct !== null && areaPct < 100 ? " is-behind" : areaPct !== null ? " is-done" : ""}`} aria-label={tr("Kunlik kvadratura")}>
+          <div className={`day-area-card no-print${areaPct !== null && areaPct < 100 ? " is-behind" : areaPct !== null ? " is-done" : ""}`} aria-label={tr("Kunlik kubatura")}>
             <div className="day-area-head">
-              <strong>{tr("Kunlik kvadratura")}</strong>
-              <span className="hint">{fmtDate(date)} · m²</span>
+              <strong>{tr("Kunlik kubatura")}</strong>
+              <span className="hint">{fmtDate(date)} · {tr("m³ beton")}</span>
             </div>
             <div className="day-area-grid">
               <div>
                 <div className="k">{tr("Reja")}</div>
-                <div className="v">{fmtN(planArea, 2)} <small>m²</small></div>
+                <div className="v">{fmtN(planArea, 2)} <small>m³</small></div>
               </div>
               <div>
                 <div className="k">{tr("Fakt")}</div>
-                <div className="v">{fmtN(factArea, 2)} <small>m²</small></div>
+                <div className="v">{fmtN(factArea, 2)} <small>m³</small></div>
               </div>
               <div>
                 <div className="k">{tr("Farq")}</div>
-                <div className={`v${factArea - planArea < 0 ? " bad" : ""}`}>{factArea - planArea > 0 ? "+" : ""}{fmtN(factArea - planArea, 2)} <small>m²</small></div>
+                <div className={`v${factArea - planArea < 0 ? " bad" : ""}`}>{factArea - planArea > 0 ? "+" : ""}{fmtN(factArea - planArea, 2)} <small>m³</small></div>
               </div>
               <div>
                 <div className="k">{tr("Bajarilishi")}</div>
@@ -494,7 +494,7 @@ export default function DayTab({ data, notify, onSaved, onDirtyChange, version }
             </div>
             {noArea.length > 0 && (
               <p className="hint day-area-warn">
-                {tr("{n} ta mahsulotda kvadratura (m² / dona) kiritilmagan — ular hisobga olinmadi:", { n: noArea.length })}{" "}
+                {tr("{n} ta mahsulotning sarf normasida beton yo'q — ular hisobga olinmadi:", { n: noArea.length })}{" "}
                 {noArea.map((id) => prods.get(id)?.code || "?").join(", ")}
               </p>
             )}

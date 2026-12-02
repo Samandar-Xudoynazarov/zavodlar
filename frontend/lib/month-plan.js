@@ -227,6 +227,10 @@ export function rowsFromOrders(orders, products, mats, month, base = { customers
   };
   const active = orders.filter((o) => o.status !== "tayyor" && o.status !== "topshirildi" && o.status !== "bekor" && (o.left ?? 1) > 0);
   let added = 0;
+  // Mavjud rejaga qayta bosilganda sonlar ikki barobar bo'lib ketmasin: buyurtmalar qamragan
+  // katak (mahsulot × buyurtmachi) va «Отгружено» bir marta nolga tushiriladi, keyin yangidan yig'iladi.
+  const resetOrders = new Set();
+  const resetShipped = new Set();
   for (const o of active) {
     for (const it of o.items || []) {
       if (!(it.left > 0)) continue;
@@ -245,6 +249,9 @@ export function rowsFromOrders(orders, products, mats, month, base = { customers
         rows.push(r);
         added++;
       }
+      const key = `${rows.indexOf(r)}:${ci}`;
+      if (!resetOrders.has(key)) (resetOrders.add(key), (r.orders[ci] = 0));
+      if (!resetShipped.has(r)) (resetShipped.add(r), (r.shipped = 0));
       r.orders[ci] = (r.orders[ci] || 0) + it.qty;
       r.shipped = (+r.shipped || 0) + (it.shipped || 0);
     }
