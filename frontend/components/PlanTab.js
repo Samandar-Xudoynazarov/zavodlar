@@ -11,6 +11,7 @@ import Icon from "./Icon";
 import { buildPlanPdf, deliverPdf, planPdfDefinition } from "@/lib/plan-pdf";
 import { fileDate } from "@/lib/xlsx-export";
 import MonthPlan from "./MonthPlan";
+import "./plan-program.css";
 import { confirmLeave } from "@/lib/dirty";
 
 const WEEK = ["Ya", "Du", "Se", "Ch", "Pa", "Ju", "Sh"]; // getUTCDay() tartibida
@@ -168,6 +169,9 @@ function ProgramPlan({ data, notify, reloadOrders, reloadSettings }) {
   }, [view]);
 
   const code = (id) => prods.get(id)?.code || t("— o'chirilgan —");
+  const groups = useMemo(() => groupOrders(view?.orders), [view]);
+  const [stFilter, setStFilter] = useState("all");
+  const [openDays, setOpenDays] = useState(() => new Set());
   const noCap = products.filter((p) => !plan?.capacity?.[p.id]?.perDay);
   const limit = plan?.settings?.concretePerDay || 0;
 
@@ -223,33 +227,118 @@ function ProgramPlan({ data, notify, reloadOrders, reloadSettings }) {
         )}
       </div>
 
-      <div className="kpis">
-        <div className="kpi">
-          <div className="k">{t(filtered ? "Tanlangan buyurtmalar" : "Faol buyurtmalar")}</div>
-          <div className="v">{counts.all}</div>
-        </div>
-        <div className="kpi kpi-in">
-          <div className="k">{t("Muddatida tugaydi")}</div>
-          <div className="v">{counts.ok}</div>
-        </div>
-        <div className={`kpi ${counts.risk ? "kpi-risk" : ""}`}>
-          <div className="k">{t("Xavfli")}</div>
-          <div className="v">{counts.risk}</div>
-        </div>
-        <div className={`kpi ${counts.bad ? "kpi-warn" : ""}`}>
-          <div className="k">{t("Kechikadi")}</div>
-          <div className="v">{counts.bad}</div>
-        </div>
+      <div className="kpis pp-kpis">
+        {[
+          ["all", filtered ? "Tanlangan buyurtmalar" : "Faol buyurtmalar", counts.all, "pp-k-all"],
+          ["ok", "Muddatida tugaydi", counts.ok, "kpi-in"],
+          ["risk", "Xavfli", counts.risk, counts.risk ? "kpi-risk" : ""],
+          ["bad", "Kechikadi", counts.bad, counts.bad ? "kpi-warn" : ""],
+        ].map(([k, label, v, cls]) => (
+          <button key={k} type="button" className={`kpi pp-kbtn ${cls}`} aria-pressed={stFilter === k} onClick={() => setStFilter(stFilter === k || k === "all" ? "all" : k)} title={k === "all" ? undefined : t("Ro'yxatni shu holat bo'yicha filtrlash")}>
+            <div className="k">{t(label)}</div>
+            <div className="v">{v}</div>
+          </button>
+        ))}
       </div>
 
-      <WhatIf products={products} prods={prods} notify={notify} canEdit={canEdit} onCreated={async () => {
-        await reloadOrders();
-        await load();
-      }} />
+      {err && <p className="err">{err}</p>}
 
-      <div className="bar">
+      {!plan ? (
+        <div className="empty">{t("Hisoblanmoqda…")}</div>
+      ) : !groups.length ? (
+        <div className="empty">{t(filtered ? (selIds.length ? "Tanlangan buyurtmalarda ishlab chiqarish kerak bo'lgan mahsulot yo'q." : "Buyurtma tanlanmagan.") : "Faol buyurtma yo'q.")}</div>
+      ) : (
+        <Timeline groups={groups} today={plan.today} code={code} />
+      )}
+
+      <div className="pp-two">
+        <div className="pp-days-col">
+          <div className="pp-h">
+            <h2>{t("Kunlik ishlab chiqarish taklifi")}</h2>
+            <span className="muted">{t("Eng qistovdagi buyurtma birinchi")}</span>
+          </div>
+          <div className="pp-days">
+            {(view?.days || []).filter((d) => d.items.length).slice(0, allDays ? undefined : 6).map((d) => {
+              const used = d.concrete;
+              const items = Object.values(
+                d.items.reduce((acc, it) => {
+                  const a = (acc[it.productId] ||= { productId: it.productId, qty: 0, nos: [], spare: 0 });
+                  a.qty += it.qty;
+                  if (it.spare) a.spare += it.qty;
+                  else if (!a.nos.includes(it.no)) a.nos.push(it.no);
+                  return acc;
+                }, {})
+              ).sort((a, b) => b.qty - a.qty);
+              const total = items.reduce((s, a) => s + a.qty, 0);
+              const open = openDays.has(d.date);
+              const shown = open ? items : items.slice(0, 6);
+              const full = limit && used > limit - 1e-9;
+              return (
+                <div key={d.date} className={`pp-day${d.date === plan?.today ? " today" : ""}`}>
+                  <div className="pp-day-h">
+                    <strong>
+                      {d.date === plan?.today ? `${t("Bugun")} · ` : ""}
+                      {dmy(d.date)}
+                    </strong>
+                    <span className="muted">
+                      {fmt(total)} {t("dona")}
+                    </span>
+                  </div>
+                  {used > 0 && (
+                    <>
+                      <div className="pp-meter">
+                        <i className={full ? "full" : ""} style={{ width: `${limit ? Math.min(100, (used / limit) * 100) : 100}%` }} />
+                      </div>
+                      <div className={`pp-sub${full ? " warn-text" : ""}`}>
+                        {fmtN(used, 1)}
+                        {limit ? ` / ${fmtN(limit, 1)}` : ""} {t("m³ beton")}
+                        {concreteIsTotal ? ` · ${t("jami")}` : ""}
+                      </div>
+                    </>
+                  )}
+                  {shown.map((a) => (
+                    <div key={a.productId} className="pp-item">
+                      <span>
+                        <span className="code">{code(a.productId)}</span>{" "}
+                        <small className="muted">
+                          {a.nos.length ? `№${a.nos.join(", №")}` : ""}
+                          {a.spare ? `${a.nos.length ? " + " : ""}${t("{n} omborga", { n: a.spare })}` : ""}
+                        </small>
+                      </span>
+                      <strong>{fmt(a.qty)}</strong>
+                    </div>
+                  ))}
+                  {items.length > 6 && (
+                    <button type="button" className="pp-more" onClick={() => setOpenDays((s) => { const n = new Set(s); n.has(d.date) ? n.delete(d.date) : n.add(d.date); return n; })}>
+                      {open ? t("Kamroq") : t("+ yana {n} ta mahsulot", { n: items.length - 6 })}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            {view && !view.days.some((d) => d.items.length) && <div className="empty">{t("Ishlab chiqarish kerak bo'lgan buyurtma yo'q.")}</div>}
+          </div>
+          {(view?.days || []).filter((d) => d.items.length).length > 6 && (
+            <button type="button" className="btn sm more-days" onClick={() => setAllDays(!allDays)}>
+              {allDays ? t("Kamroq ko'rsatish") : t("Yana {n} kunni ko'rsatish", { n: view.days.filter((d) => d.items.length).length - 6 })}
+            </button>
+          )}
+        </div>
+
+        <WhatIf products={products} prods={prods} notify={notify} canEdit={canEdit} onCreated={async () => {
+          await reloadOrders();
+          await load();
+        }} />
+      </div>
+
+      <div className="bar pp-bar-h">
         <div className="l">
           <h2>{t("Buyurtmalar bo'yicha prognoz")}</h2>
+          {stFilter !== "all" && (
+            <button type="button" className="chip" aria-pressed="true" onClick={() => setStFilter("all")}>
+              {t({ ok: "Muddatida tugaydi", risk: "Xavfli", bad: "Kechikadi" }[stFilter])} ×
+            </button>
+          )}
         </div>
         <div className="r">
           <ExportButtons
@@ -275,122 +364,20 @@ function ProgramPlan({ data, notify, reloadOrders, reloadSettings }) {
           </div>
         </div>
       </div>
-      {err && <p className="err">{err}</p>}
-      <div className="tbl-wrap">
-        {!plan ? (
-          <div className="empty">{t("Hisoblanmoqda…")}</div>
-        ) : !view.orders.length ? (
-          <div className="empty">{t(filtered ? (selIds.length ? "Tanlangan buyurtmalarda ishlab chiqarish kerak bo'lgan mahsulot yo'q." : "Buyurtma tanlanmagan.") : "Faol buyurtma yo'q.")}</div>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>№</th>
-                <th>{t("Buyurtmachi")}</th>
-                <th>{t("Mahsulot")}</th>
-                <th className="n">{t("Qoldi")}</th>
-                <th className="n hide-s" title={t("Ishlab chiqarish kerak")}>{t("Qilish kerak")}</th>
-                <th className="n" title={t("Quvvat, dona/kun")}>{t("Quvvat/kun")}</th>
-                <th className="n" title={t("Kerak, dona/kun")}>{t("Kerak/kun")}</th>
-                <th>{t("Tugaydi")}</th>
-                <th>{t("Holat")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.orders.map((o, i) => {
-                // bitta buyurtmaning mahsulotlari ketma-ket turadi — raqam va buyurtmachi birinchi qatorda
-                const same = i > 0 && view.orders[i - 1].orderId && view.orders[i - 1].orderId === o.orderId;
-                return (
-                <tr key={o.id} className={same ? "same-order" : undefined}>
-                  <td className="num">{same ? "" : `№${o.no}`}</td>
-                  <td>
-                    {!same && o.customer}
-                    {!same && o.contractNo && <span className="sub">{t("Shartnoma № {n}", { n: o.contractNo })}</span>}
-                  </td>
-                  <td>
-                    <span className="code">{code(o.productId)}</span>
-                  </td>
-                  <td className="n">
-                    {fmt(o.remaining)}
-                    {o.fromStock > 0 && <span className="sub">{t("{n} omborda", { n: fmt(o.fromStock) })}</span>}
-                  </td>
-                  <td className="n hide-s">{fmt(o.toProduce)}</td>
-                  <td className="n">
-                    {o.perDay ? fmtN(o.perDay, 2) : "—"}
-                    <span className="sub">{basisText(o.basis, o.lid)}</span>
-                  </td>
-                  <td className={`n${o.needPerDay && o.perDay && o.needPerDay > o.perDay ? " late" : ""}`}>{o.needPerDay ? fmt(o.needPerDay) : "—"}</td>
-                  <td className="num">
-                    {o.finish ? dmy(o.finish) : "—"}
-                    <span className="sub">{o.deadline ? t("muddat {d}", { d: fmtDate(o.deadline).slice(0, 5) }) : t("muddatsiz")}</span>
-                  </td>
-                  <td>
-                    <span className={`pill ${STATUS[o.status]?.[1] || ""}`}>{statusText(o)}</span>
-                    {o.bottleneck && o.status !== "ok" && o.status !== "stock" && (
-                      <span className="sub">{t(o.bottleneck === "beton" ? "Cheklov: beton" : "Cheklov: qoliplar")}</span>
-                    )}
-                  </td>
-                </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+      {plan && (
+        <div className="pp-orders">
+          {groups.filter((g) => stFilter === "all" || g.rank === { ok: 0, risk: 1, bad: 2 }[stFilter]).map((g) => (
+            <OrderCard key={g.key} g={g} code={code} />
+          ))}
+          {groups.length > 0 && !groups.some((g) => stFilter === "all" || g.rank === { ok: 0, risk: 1, bad: 2 }[stFilter]) && <div className="empty">{t("Bu holatda buyurtma yo'q.")}</div>}
+        </div>
+      )}
       {noCap.length > 0 && (
         <p className="hint warn-text">
           {t("Quvvati noma'lum mahsulotlar (qolip soni kiritilmagan va 60 kunlik tarix yo'q): {list}. «Katalog»da qoliplar sonini kiriting.", {
             list: noCap.map((p) => p.code).slice(0, 12).join(", ") + (noCap.length > 12 ? "…" : ""),
           })}
         </p>
-      )}
-
-      <h2 className="plan-h">{t("Kunlik ishlab chiqarish taklifi")}</h2>
-      <p className="hint">{t("Qaysi kuni qaysi buyurtma uchun nechta quyish kerak — eng qistovdagi buyurtma birinchi.")}</p>
-      <div className="plan-days">
-        {(view?.days || []).filter((d) => d.items.length).slice(0, allDays ? undefined : 6).map((d) => {
-          const used = d.concrete;
-          return (
-            <div key={d.date} className={`plan-day${d.date === today() ? " today" : ""}`}>
-              <div className="plan-day-h">
-                <strong>{dmy(d.date)}</strong>
-                {used > 0 && (
-                  <span className={`muted${limit && used > limit - 1e-9 ? " warn-text" : ""}`}>
-                    {fmtN(used, 2)}
-                    {limit ? ` / ${fmtN(limit, 1)}` : ""} {t("m³ beton")}
-                    {concreteIsTotal ? ` · ${t("jami")}` : ""}
-                  </span>
-                )}
-              </div>
-              {Object.values(
-                d.items.reduce((acc, it) => {
-                  const a = (acc[it.productId] ||= { productId: it.productId, qty: 0, nos: [], spare: 0 });
-                  a.qty += it.qty;
-                  if (it.spare) a.spare += it.qty;
-                  else a.nos.push(it.no);
-                  return acc;
-                }, {})
-              ).map((a) => (
-                <div key={a.productId} className="plan-item">
-                  <span className="code">{code(a.productId)}</span>
-                  <strong>
-                    {fmt(a.qty)} {t("dona")}
-                  </strong>
-                  <span className="muted">
-                    {a.nos.length ? `№ ${a.nos.join(", ")}` : ""}
-                    {a.spare ? `${a.nos.length ? " + " : ""}${t("{n} omborga", { n: a.spare })}` : ""}
-                  </span>
-                </div>
-              ))}
-            </div>
-          );
-        })}
-        {view && !view.days.some((d) => d.items.length) && <div className="empty">{t("Ishlab chiqarish kerak bo'lgan buyurtma yo'q.")}</div>}
-      </div>
-      {!allDays && (view?.days || []).filter((d) => d.items.length).length > 6 && (
-        <button type="button" className="btn sm more-days" onClick={() => setAllDays(true)}>
-          {t("Yana {n} kunni ko'rsatish", { n: view.days.filter((d) => d.items.length).length - 6 })}
-        </button>
       )}
 
       {canEdit && plan && <PlanSettings plan={plan} notify={notify} onSaved={async () => {
@@ -404,6 +391,187 @@ function ProgramPlan({ data, notify, reloadOrders, reloadSettings }) {
         )}
       </p>
     </section>
+  );
+}
+
+/* ================= dastur rejasi: vaqt chizig'i va buyurtma kartochkalari ================= */
+const RANK = (s) => (s === "ok" || s === "stock" ? 0 : s === "risk" ? 1 : 2);
+const MONTHS = ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sen", "okt", "noy", "dek"];
+const tms = (s) => Date.parse(`${s}T00:00:00Z`);
+const DAY_MS = 864e5;
+
+/** Prognoz qatorlarini buyurtmalarga yig'ish: holat — eng yomon qatori, tugash — eng kech qatori */
+function groupOrders(orders) {
+  const map = new Map();
+  for (const o of orders || []) {
+    const k = o.orderId || o.id;
+    if (!map.has(k)) map.set(k, { key: k, no: o.no, customer: o.customer, contractNo: o.contractNo, deadline: o.deadline, lines: [] });
+    map.get(k).lines.push(o);
+  }
+  return [...map.values()].map((g) => {
+    const worst = g.lines.reduce((w, o) => (RANK(o.status) > RANK(w.status) || (RANK(o.status) === RANK(w.status) && (o.lateDays || 0) > (w.lateDays || 0)) ? o : w), g.lines[0]);
+    const unknown = g.lines.some((o) => o.toProduce > 0 && !o.finish);
+    const finish = unknown ? null : g.lines.reduce((m, o) => (o.finish && o.finish > m ? o.finish : m), "");
+    const deadline = g.lines.reduce((m, o) => (o.deadline && (!m || o.deadline < m) ? o.deadline : m), "");
+    const allStock = g.lines.every((o) => o.status === "stock");
+    return {
+      ...g,
+      deadline,
+      finish: finish || null,
+      status: allStock ? "stock" : worst.status === "stock" ? "ok" : worst.status,
+      lateDays: Math.max(0, ...g.lines.map((o) => o.lateDays || 0)),
+      slack: g.lines.some((o) => o.slack != null) ? Math.min(...g.lines.filter((o) => o.slack != null).map((o) => o.slack)) : null,
+      bottleneck: (g.lines.find((o) => RANK(o.status) > 0 && o.bottleneck) || {}).bottleneck || null,
+      rank: RANK(allStock ? "stock" : worst.status),
+    };
+  });
+}
+const tone = (s) => (s === "ok" || s === "stock" ? "ok" : s === "risk" ? "risk" : "bad");
+
+/** «Buyurtmalar qachon tugaydi?» — bugundan tugash sanasigacha chiziq, muddat belgisi, kechikish qismi */
+function Timeline({ groups, today, code }) {
+  const t = useT();
+  const [open, setOpen] = useState(() => new Set());
+  const t0 = tms(today);
+  const ends = groups.flatMap((g) => [g.finish, g.deadline].filter(Boolean).map(tms));
+  const end = Math.min(t0 + 400 * DAY_MS, Math.max(t0 + 30 * DAY_MS, ...ends) + 10 * DAY_MS);
+  const start = t0 - 3 * DAY_MS;
+  const X = (ms) => Math.max(0, Math.min(100, ((ms - start) / (end - start)) * 100));
+  const ticks = [];
+  for (let d = new Date(start), m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)); m.getTime() < end; m = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 1)))
+    ticks.push([X(m.getTime()), `${t(MONTHS[m.getUTCMonth()])}${m.getUTCMonth() === 0 ? ` ${String(m.getUTCFullYear()).slice(2)}` : ""}`]);
+  const list = [...groups].sort((a, b) => b.rank - a.rank || (a.finish || "9999").localeCompare(b.finish || "9999"));
+  const bar = (finish, deadline, status, thin) => {
+    const f = finish ? tms(finish) : end;
+    const d = deadline ? tms(deadline) : null;
+    const solidEnd = d && f > d ? d : f;
+    return (
+      <>
+        <div className={`pp-gbar ${finish ? tone(status) : "unknown"}`} style={{ left: `${X(t0)}%`, width: `${Math.max(thin ? 0.6 : 1, X(solidEnd) - X(t0))}%` }}>
+          {!thin && (finish ? t("{d} tugaydi", { d: fmtDate(finish).slice(0, 5) }) : t("tugash noma'lum"))}
+        </div>
+        {d && f > d && <div className="pp-glate" style={{ left: `${X(d)}%`, width: `${X(f) - X(d)}%` }} />}
+        {d && <div className="pp-gdl" style={{ left: `${X(d)}%` }} title={t("Muddat {d}", { d: fmtDate(deadline) })} />}
+      </>
+    );
+  };
+  return (
+    <div className="pp-gantt">
+      <div className="pp-h">
+        <h2>{t("Buyurtmalar qachon tugaydi?")}</h2>
+        <span className="muted">{t("Qatorni bosing — mahsulotlar bo'yicha ochiladi")}</span>
+      </div>
+      <div className="pp-gaxis">
+        {ticks.map(([x, l]) => (
+          <span key={l} style={{ left: `${x}%` }}>{l}</span>
+        ))}
+      </div>
+      <div className="pp-grows">
+        <div className="pp-gtoday" style={{ "--x": X(t0) / 100 }}>
+          <b>{t("bugun")}</b>
+        </div>
+        {list.map((g) => {
+          const isOpen = open.has(g.key);
+          return (
+            <div key={g.key} className={`pp-gitem${isOpen ? " open" : ""}`}>
+              <button type="button" className="pp-grow" aria-expanded={isOpen} onClick={() => setOpen((s) => { const n = new Set(s); n.has(g.key) ? n.delete(g.key) : n.add(g.key); return n; })}>
+                <span className="pp-glab">
+                  <strong>{g.no != null ? `№${g.no} ` : ""}{show(g.customer)}</strong>
+                  <small>
+                    {g.deadline ? t("muddat {d}", { d: fmtDate(g.deadline).slice(0, 5) }) : t("muddatsiz")} · <span className={`pp-t-${tone(g.status)}`}>{statusText(g)}</span>
+                  </small>
+                </span>
+                <span className="pp-gtrack">{bar(g.finish, g.deadline, g.status)}</span>
+              </button>
+              {isOpen && (
+                <div className="pp-gsub">
+                  {g.lines.map((o) => (
+                    <div key={o.id} className="pp-gline">
+                      <span className="code">{code(o.productId)}</span>
+                      <span className="pp-gtrack">{o.toProduce > 0 ? bar(o.finish, o.deadline, o.status, true) : <small className="muted">{t("omborda tayyor")}</small>}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="pp-glegend">
+        <span><i className="ok" />{t("Muddatida tugaydi")}</span>
+        <span><i className="risk" />{t("Xavfli (zaxira 3 kundan kam)")}</span>
+        <span><i className="bad" />{t("Kechikadi")}</span>
+        <span><i className="dl" />{t("Muddat")}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Bitta buyurtma: mahsulotlar bo'yicha qoldiq, kerakli sur'at va quvvat, tugash sanasi */
+function OrderCard({ g, code }) {
+  const t = useT();
+  const late = g.rank > 0;
+  return (
+    <article className="pp-ocard">
+      <div className="pp-ocard-h">
+        <div>
+          <strong>{g.no != null ? `№${g.no} ` : ""}{show(g.customer)}</strong>
+          <small>
+            {g.contractNo ? `${t("Shartnoma № {n}", { n: g.contractNo })} · ` : ""}
+            {g.deadline ? t("muddat {d}", { d: fmtDate(g.deadline) }) : t("muddatsiz")}
+            {g.finish ? ` · ${t("hammasi {d} tayyor", { d: dmy(g.finish) })}` : ""}
+          </small>
+        </div>
+        <span className={`pill ${STATUS[g.status]?.[1] || ""}`}>{statusText(g)}</span>
+      </div>
+      <div className="pp-otbl">
+        <div className="pp-orow pp-ohead">
+          <span>{t("Mahsulot")}</span>
+          <span className="n">{t("Qoldi")}</span>
+          <span className="pp-ocap">{t("Kerakli sur'at va quvvat, dona/kun")}</span>
+          <span>{t("Tugaydi")}</span>
+        </div>
+        {g.lines.map((o) => {
+          const over = o.needPerDay && o.perDay && o.needPerDay > o.perDay;
+          const w = o.needPerDay && o.perDay ? Math.min(100, (o.needPerDay / Math.max(o.perDay, o.needPerDay)) * 100) : 0;
+          return (
+            <div key={o.id} className="pp-orow">
+              <span>
+                <span className="code">{code(o.productId)}</span>
+                <small className="muted">{basisText(o.basis, o.lid)}</small>
+              </span>
+              <span className="n">
+                {fmt(o.remaining)}
+                {o.fromStock > 0 && <small className="muted">{t("{n} omborda", { n: fmt(o.fromStock) })}</small>}
+              </span>
+              <span className="pp-ocap">
+                {o.toProduce > 0 ? (
+                  <>
+                    <span className="pp-need"><i className={over ? "over" : ""} style={{ width: `${o.needPerDay ? w : 0}%` }} /></span>
+                    <small className={over ? "late" : "muted"}>
+                      {o.needPerDay ? `${t("kerak")} ${fmt(o.needPerDay)}/${t("kun")} · ` : ""}
+                      {t("quvvat")} {o.perDay ? fmtN(o.perDay, 2) : "—"}/{t("kun")}
+                      {over ? ` — ${t("{n} barobar ko'p", { n: fmtN(o.needPerDay / o.perDay, 1) })}` : ""}
+                    </small>
+                  </>
+                ) : (
+                  <small className="muted">{t("Omborda tayyor bor — darhol jo'natish mumkin.")}</small>
+                )}
+              </span>
+              <span>
+                <strong className={o.status === "late" ? "late" : ""}>{o.finish ? dmy(o.finish) : "—"}</strong>
+                {o.bottleneck && RANK(o.status) > 0 && <small className="muted">{t(o.bottleneck === "beton" ? "Cheklov: beton" : "Cheklov: qoliplar")}</small>}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {late && g.bottleneck && (
+        <p className="pp-why">
+          {t(g.bottleneck === "beton" ? "Asosiy cheklov — kunlik beton hajmi. Beton qorishni ko'paytirish yoki smena qo'shish tezlashtiradi." : "Asosiy cheklov — qoliplar soni. Qo'shimcha qolip yoki aylanishni tezlashtirish (bug'lash) yordam beradi.")}
+        </p>
+      )}
+    </article>
   );
 }
 
