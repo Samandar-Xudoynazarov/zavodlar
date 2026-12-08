@@ -31,6 +31,7 @@ export default function SchemesEditor({ open, onClose, data, notify, onSaved }) 
   const [busy, setBusy] = useState(false);
   const [bulk, setBulk] = useState({ group: "", scheme: "" });
   const [q, setQ] = useState("");
+  const [moveTo, setMoveTo] = useState(""); // o'chirilayotgan andozadagi mahsulotlar qayerga o'tadi
 
   useEffect(() => {
     const el = ref.current;
@@ -68,22 +69,40 @@ export default function SchemesEditor({ open, onClose, data, notify, onSaved }) 
     setList((l) => [...l, { ...clone(base), id, name: tr("Yangi andoza") }]);
     setSel(id);
   }
+  // O'chirish: andozadagi mahsulotlar tanlangan boshqa andozaga o'tkaziladi.
+  // Hammasi «Saqlash» bosilgandagina bazaga yoziladi — «Bekor qilish» bilan qaytarsa bo'ladi.
+  const others = list.filter((x) => x.id !== sel);
+  const target = others.some((x) => x.id === moveTo) ? moveTo : others[0]?.id || "";
   function removeScheme() {
-    if (count(sel)) return notify(tr("Bu andozada {n} ta mahsulot bor — avval ularni boshqa andozaga o'tkazing", { n: count(sel) }));
+    if (!cur || !others.length) return;
+    const n = count(sel);
+    const to = others.find((x) => x.id === target);
+    const msg = n
+      ? tr("«{a}» andozasi o'chiriladi, undagi {n} ta mahsulot «{b}» andozasiga o'tadi. Davom etamizmi?", { a: cur.name, n, b: to?.name || "" })
+      : tr("«{a}» andozasi o'chiriladi. Davom etamizmi?", { a: cur.name });
+    if (!window.confirm(msg)) return;
+    if (n) setAssign((a) => Object.fromEntries(Object.entries(a).map(([id, s]) => [id, s === sel ? target : s])));
+    if (bulk.scheme === sel) setBulk((b) => ({ ...b, scheme: target }));
     setList((l) => l.filter((x) => x.id !== sel));
-    setSel(list.find((x) => x.id !== sel)?.id || "");
+    setSel(target);
+    setMoveTo("");
   }
   async function save() {
     if (list.some((x) => !String(x.name).trim())) return notify("Andoza nomi kiritilmagan");
     setBusy(true);
     try {
-      await api("/settings", { method: "PUT", body: { costSchemes: numList } });
+      // o'chirilgan andozalar: server bog'langan mahsulot bor andozani o'chirishga yo'l qo'ymaydi —
+      // shuning uchun avval andozalar (eskilari ham) saqlanadi, mahsulotlar ko'chiriladi, keyin eskilari olib tashlanadi
+      const keep = new Set(numList.map((x) => x.id));
+      const gone = (data.schemes || []).filter((x) => !keep.has(x.id));
+      await api("/settings", { method: "PUT", body: { costSchemes: gone.length ? [...numList, ...gone] : numList } });
       const moves = new Map();
       for (const p of raw) {
         const to = assign[p.id] || "";
         if (to !== (p.calc?.scheme || "")) moves.set(to, [...(moves.get(to) || []), p.id]);
       }
       for (const [scheme, productIds] of moves) await api("/products/scheme", { method: "POST", body: { scheme, productIds } });
+      if (gone.length) await api("/settings", { method: "PUT", body: { costSchemes: numList } });
       await onSaved();
       notify(tr("Saqlandi — {n} ta mahsulot narxi qayta hisoblandi", { n: changed.length }));
       onClose();
@@ -147,10 +166,24 @@ export default function SchemesEditor({ open, onClose, data, notify, onSaved }) 
                   ? tr("«Summa» ustuni namuna uchun: {c} (1 dona). Narx QQS bilan: {p} so'm.", { c: sample.code, p: fmt(sampleCard.final) })
                   : tr("Bu andozaga hali mahsulot bog'lanmagan.")}
               </p>
-              {list.length > 1 && (
-                <button type="button" className="btn sm danger" onClick={removeScheme}>
-                  {tr("Andozani o'chirish")}
-                </button>
+              {others.length > 0 && (
+                <div className="inline-form scheme-del">
+                  {count(sel) > 0 && (
+                    <>
+                      <span className="muted">{tr("Undagi {n} ta mahsulot o'tadi:", { n: count(sel) })}</span>
+                      <select value={target} onChange={(e) => setMoveTo(e.target.value)} aria-label={tr("Qaysi andozaga o'tkazish")}>
+                        {others.map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {show(x.name)}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+                  <button type="button" className="btn sm danger" onClick={removeScheme}>
+                    {tr("Andozani o'chirish")}
+                  </button>
+                </div>
               )}
             </div>
           )}
