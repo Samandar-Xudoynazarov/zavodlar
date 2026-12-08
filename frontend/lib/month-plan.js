@@ -336,7 +336,7 @@ const colL = (n) => {
  * Rahbar Excel'i ko'rinishida (formulalar bilan) fayl: 1-varaq — reja, 2-varaq (bo'lsa) — fakt.
  * facts: Map(productId → [kun bo'yicha fakt]) yoki null
  */
-export async function exportMonthPlanXlsx(plan, { company, facts, isOff, share = false } = {}) {
+export async function exportMonthPlanXlsx(plan, { company, facts, unplanned, isOff, share = false } = {}) {
   const wb = await newWorkbook();
   const n = monthDays(plan.month);
   const [y, m] = plan.month.split("-").map(Number);
@@ -426,6 +426,64 @@ export async function exportMonthPlanXlsx(plan, { company, facts, isOff, share =
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8EFFD" } };
       if (c >= cCust) cell.alignment = { horizontal: "center" };
       if (c === cTotM3) cell.numFmt = "0.0##";
+    }
+  }
+  // «Rejadan tashqari» varag'i: kunlik hisobotdagi fakt rejadan ko'p bo'lgan yoki rejada yo'q mahsulotlar
+  if (unplanned && unplanned.length) {
+    const LINE = { style: "thin", color: { argb: "FFB8C2D1" } };
+    const BOX = { top: LINE, left: LINE, bottom: LINE, right: LINE };
+    const ws = wb.addWorksheet(tr("Rejadan tashqari"), {
+      views: [{ state: "frozen", xSplit: 2, ySplit: 3, showGridLines: false }],
+      pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    });
+    const cDay = 3, cTot = cDay + n;
+    ws.mergeCells(1, 1, 1, cTot);
+    const [y, m] = plan.month.split("-").map(Number);
+    ws.getCell(1, 1).value = `${company ? company + " · " : ""}${tr("Rejadan tashqari")} — ${MONTHS_RU[m - 1]} ${y}`;
+    ws.getCell(1, 1).font = { bold: true, size: 14 };
+    ws.getCell(2, 1).value = tr("Fakt rejadan ko'p bo'lgan yoki rejada yo'q mahsulotlar (ortiqcha dona)");
+    ws.getCell(2, 1).font = { size: 10, color: { argb: "FF64748B" } };
+    const head = ["№", "Наименования", ...Array.from({ length: n }, (_, i) => i + 1), "Итого"];
+    const hr = ws.getRow(3);
+    head.forEach((h, i) => {
+      const c = hr.getCell(i + 1);
+      c.value = h;
+      c.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFB45309" } };
+      c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      c.border = BOX;
+    });
+    hr.height = 30;
+    ws.getColumn(1).width = 5;
+    ws.getColumn(2).width = 34;
+    for (let i = cDay; i < cTot; i++) ws.getColumn(i).width = 4.6;
+    ws.getColumn(cTot).width = 10;
+    const first = 4;
+    unplanned.forEach((r, k) => {
+      const rn = first + k;
+      const row = ws.getRow(rn);
+      row.getCell(1).value = k + 1;
+      row.getCell(2).value = r.inPlan ? r.name : `${r.name} (${tr("rejada yo'q")})`;
+      for (let d = 0; d < n; d++) row.getCell(cDay + d).value = +r.days[d] || null;
+      row.getCell(cTot).value = { formula: `SUM(${colL(cDay)}${rn}:${colL(cTot - 1)}${rn})` };
+      for (let c = 1; c <= cTot; c++) {
+        const cell = row.getCell(c);
+        cell.border = BOX;
+        cell.font = { size: 10, bold: c === cTot };
+        if (c >= cDay) cell.alignment = { horizontal: "center" };
+      }
+    });
+    const tr2 = first + unplanned.length;
+    const tot = ws.getRow(tr2);
+    ws.mergeCells(tr2, 1, tr2, 2);
+    tot.getCell(1).value = "ИТОГО";
+    for (let c = cDay; c <= cTot; c++) tot.getCell(c).value = { formula: `SUM(${colL(c)}${first}:${colL(c)}${tr2 - 1})` };
+    for (let c = 1; c <= cTot; c++) {
+      const cell = tot.getCell(c);
+      cell.border = BOX;
+      cell.font = { bold: true, size: 10 };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF3C7" } };
+      if (c >= cDay) cell.alignment = { horizontal: "center" };
     }
   }
   return deliver(wb, `Oylik_reja_${plan.month}.xlsx`, { share });

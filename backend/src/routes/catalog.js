@@ -6,6 +6,7 @@ import { audit } from "../audit.js";
 import { SPEC, clean, insertSql, updateSql, calc as cleanCalc, isId, validDate, ValidationError, ConflictError } from "../valid.js";
 import { getSettings, notFound } from "../common.js";
 import { DEFAULT_SCHEMES, assignSchemes } from "../schemes.js";
+import { orderMaterials } from "../material-order.js";
 import { planConfig } from "../plan.js";
 import { recordPriceChange, currentMonth, prevMonth } from "../price-history.js";
 import { assertMonthOpen } from "../finance-period-lock.js";
@@ -20,7 +21,7 @@ const STORE_MATERIAL_FIELDS = ["name", "group", "code", "minQty"]; // omborchi s
 const materialOnly = (req) => (WRITE_ROLES.includes(req.user.role) ? null : STORE_MATERIAL_FIELDS);
 
 r.get("/materials", async (req, res) => {
-  res.json(await rows("SELECT * FROM materials WHERE factory_id = $1 ORDER BY sort, name", [req.factoryId]));
+  res.json(orderMaterials(await rows("SELECT * FROM materials WHERE factory_id = $1 ORDER BY sort, name", [req.factoryId])));
 });
 // nomni solishtirish: katta-kichik harf, «ё/е» va bo'shliqlar farqi hisobga olinmaydi
 const matKey = (s) => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();

@@ -135,6 +135,37 @@ export default function MonthPlan({ data, notify }) {
   // katalogga bog'langan mahsulot — fakt bor (hisobotda bo'lmasa — 0), bog'lanmagan — fakt yo'q
   const factOf = (r) => (r.productId ? facts.get(r.productId) || zeros : null);
 
+  // Rejadan tashqari: kunlik hisobotdagi fakt shu kungi rejadan ko'p bo'lsa — ortiqchasi,
+  // mahsulot rejada umuman bo'lmasa — butun fakti. Faqat o'tgan kunlar va bugun.
+  // unplanned.days[i] = [{ productId, qty, planned, fact, inPlan }], unplanned.byProduct = Map(productId → oy bo'yicha jami)
+  const unplanned = useMemo(() => {
+    const days = Array.from({ length: n }, () => []);
+    const byProduct = new Map();
+    if (!plan) return { days, byProduct };
+    const planBy = new Map();
+    for (const r of plan.rows) {
+      if (!r.productId) continue;
+      const id = String(r.productId);
+      const a = planBy.get(id) || Array(n).fill(0);
+      r.days.forEach((v, i) => (a[i] += +v || 0));
+      planBy.set(id, a);
+    }
+    const upto = Math.min(todayIdx, n - 1);
+    for (const [pid, f] of facts) {
+      const pl = planBy.get(pid);
+      for (let i = 0; i <= upto; i++) {
+        const planned = pl ? pl[i] : 0;
+        const qty = (+f[i] || 0) - planned;
+        if (qty <= 0) continue;
+        days[i].push({ productId: pid, qty, planned, fact: +f[i] || 0, inPlan: !!pl });
+        byProduct.set(pid, (byProduct.get(pid) || 0) + qty);
+      }
+    }
+    const code = (x) => String(prods.get(x.productId)?.code || "");
+    days.forEach((a) => a.sort((x, y) => code(x).localeCompare(code(y))));
+    return { days, byProduct };
+  }, [plan, facts, n, todayIdx, prods]);
+
   /* ---------- tahrirlash ---------- */
   const change = (fn) => {
     setDraft((d) => fn(structuredClone(d)));
@@ -236,6 +267,8 @@ export default function MonthPlan({ data, notify }) {
           const fv = !f ? null : i < todayIdx ? f[i] || 0 : i === todayIdx && f[i] > 0 ? f[i] : null;
           if (q > 0 || (fv && i < todayIdx)) items.push({ key: ri, productId: r.productId || null, label: (r.productId && prods.get(r.productId)?.code) || r.name, qty: q, fact: fv, today: i === todayIdx });
         });
+        // rejada umuman yo'q, lekin shu kuni quyilgan mahsulotlar — «rejadan tashqari»
+        for (const x of unplanned.days[i] || []) if (!x.inPlan) items.push({ key: `u:${x.productId}`, productId: x.productId, label: prods.get(x.productId)?.code || "—", qty: 0, fact: x.fact, today: i === todayIdx });
         if (items.length) days.push({ date: dateOf(month, i), items, concrete: stats.dayM3[i] });
       }
       const C = { head: "#1F3A68", soft: "#EEF2F8", ok: "#15803D", okBg: "#DCFCE7", warn: "#B45309", warnBg: "#FEF3C7", bad: "#B91C1C" };
@@ -262,7 +295,7 @@ export default function MonthPlan({ data, notify }) {
               ? null
               : !r.qty
                 ? { text: tr("rejadan tashqari: {n}", { n: fmt(r.fact) }), color: C.warn }
-                : { text: `${tr("fakt")} ${fmt(r.fact)}`, color: r.fact >= r.qty ? C.ok : r.today ? undefined : C.bad },
+                : { text: `${tr("fakt")} ${fmt(r.fact)}${r.fact > r.qty ? ` (${tr("rejadan tashqari: {n}", { n: `+${fmt(r.fact - r.qty)}` })})` : ""}`, color: r.fact > r.qty ? C.warn : r.fact >= r.qty ? C.ok : r.today ? undefined : C.bad },
           legend: tr("Har katakda: mahsulot va rejadagi soni (dona); o'tgan kunlarda tagida — kunlik hisobotdagi fakt (yashil — bajarildi, qizil — kam). Pastki satr — kun bo'yicha jami va beton hajmi."),
           extraContent: ({ cell, head, tableLayout, pageBreak }) => [
             { text: tr("Mahsulotlar bo'yicha"), fontSize: 13, bold: true, color: C.head, margin: [0, 8, 0, 6], pageBreak },
@@ -304,9 +337,24 @@ export default function MonthPlan({ data, notify }) {
     }
   }
 
+  // Excel'dagi «Rejadan tashqari» varag'i uchun: mahsulot → kunlar bo'yicha ortiqcha
+  function unplannedRows() {
+    const m = new Map();
+    unplanned.days.forEach((a, i) =>
+      a.forEach((x) => {
+        if (!m.has(x.productId)) {
+          const p = prods.get(x.productId);
+          m.set(x.productId, { name: p ? autoName(p) : x.productId, inPlan: x.inPlan, days: Array(n).fill(0) });
+        }
+        m.get(x.productId).days[i] = x.qty;
+      })
+    );
+    return [...m.values()];
+  }
+
   async function doExport(share) {
     try {
-      const r = await exportMonthPlanXlsx(plan, { company: settings?.company, facts: showFact ? facts : null, isOff, share });
+      const r = await exportMonthPlanXlsx(plan, { company: settings?.company, facts: showFact ? facts : null, unplanned: showFact ? unplannedRows() : null, isOff, share });
       if (r === "downloaded-fallback") notify("Bu qurilmada ulashish yo'q — fayl yuklab olindi");
     } catch (e) {
       notify(e.message || "Excel faylni tayyorlab bo'lmadi");
@@ -547,6 +595,7 @@ export default function MonthPlan({ data, notify }) {
             showFact={showFact && !editing}
             range={isCurMonth ? range : "all"}
             factOf={factOf}
+            unplanned={unplanned.days}
             isOff={isOff}
             todayIdx={todayIdx}
             stats={stats}
@@ -557,7 +606,7 @@ export default function MonthPlan({ data, notify }) {
             change={change}
           />
 
-          <Summary plan={plan} editing={editing} showFact={showFact && !editing} factOf={factOf} products={products} prods={prods} mats={mats} change={change} n={n} todayIdx={todayIdx} isOff={isOff} month={month} />
+          <Summary plan={plan} editing={editing} showFact={showFact && !editing} factOf={factOf} facts={facts} unplanned={unplanned.byProduct} products={products} prods={prods} mats={mats} change={change} n={n} todayIdx={todayIdx} isOff={isOff} month={month} />
 
           <MonthPlanMaterials plan={plan} month={month} n={n} todayIdx={todayIdx} data={data} notify={notify} editing={editing} />
 
@@ -675,7 +724,7 @@ const codeOf = (r, prods) => (r.productId && prods.get(r.productId)?.code) || r.
 const SHOW = 12;
 
 /* ================= kunlik kalendar («Dastur rejasi»dagi kartochkalar kabi) ================= */
-function Calendar({ plan, n, month, editing, showFact, range, factOf, isOff, todayIdx, stats, limit, products, prods, mats, change }) {
+function Calendar({ plan, n, month, editing, showFact, range, factOf, unplanned, isOff, todayIdx, stats, limit, products, prods, mats, change }) {
   const t = useT();
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState(() => new Set()); // tahrirlashda qo'shilgan (hali 0 bo'lgan) qatorlar: "kun:qator"
@@ -688,10 +737,12 @@ function Calendar({ plan, n, month, editing, showFact, range, factOf, isOff, tod
     const date = dateOf(month, i);
     const items = plan.rows
       .map((r, ri) => ({ r, ri, q: +r.days[i] || 0, f: factOf(r)?.[i] || 0 }))
-      .filter((x) => x.q > 0 || (editing && open.has(`${i}:${x.ri}`)) || (showFact && x.f > 0 && i <= todayIdx));
-    return { i, date, off: isOff(date), items };
+      .filter((x) => x.q > 0 || (editing && open.has(`${i}:${x.ri}`)));
+    // rejadan tashqari quyilganlar — alohida ustunda (rejadan ortig'i yoki rejada yo'q mahsulot)
+    const extra = showFact && !editing ? unplanned?.[i] || [] : [];
+    return { i, date, off: isOff(date), items, extra };
   });
-  let list = editing ? days : days.filter((d) => d.items.length);
+  let list = editing ? days : days.filter((d) => d.items.length || d.extra.length);
   if (!editing && range === "next") list = list.filter((d) => d.i >= todayIdx);
   const shown = all ? list : list.slice(0, editing ? 14 : SHOW);
 
@@ -794,6 +845,21 @@ function Calendar({ plan, n, month, editing, showFact, range, factOf, isOff, tod
                   </div>
                 );
               })}
+              {d.extra.length > 0 && (
+                <div className="mp-unpl">
+                  <div className="mp-unpl-h">
+                    <span>{t("Rejadan tashqari")}</span>
+                    <span>{fmt(d.extra.reduce((s, x) => s + x.qty, 0))} {t("dona")}</span>
+                  </div>
+                  {d.extra.map((x) => (
+                    <div key={x.productId} className="plan-item extra" title={x.inPlan ? t("Reja {p}, fakt {f}", { p: fmt(x.planned), f: fmt(x.fact) }) : t("Rejada yo'q edi")}>
+                      <span className="code">{prods.get(x.productId)?.code || "—"}</span>
+                      <span className="mp-f">{x.inPlan ? t("reja {p} · fakt {f}", { p: fmt(x.planned), f: fmt(x.fact) }) : t("rejada yo'q")}</span>
+                      <strong>+{fmt(x.qty)} {t("dona")}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
               {!editing && showFact && (past || isToday) && dayPlan > 0 && (
                 <div className="mp-day-prog" title={t("Fakt: {n}", { n: fmt(dayFact) })}>
                   <span className="mp-prog">
@@ -850,10 +916,14 @@ function Calendar({ plan, n, month, editing, showFact, range, factOf, isOff, tod
 }
 
 /* ================= mahsulotlar bo'yicha jami (yig'iladigan) ================= */
-function Summary({ plan, editing, showFact, factOf, products, prods, mats, change, n, todayIdx, isOff, month }) {
+function Summary({ plan, editing, showFact, factOf, facts, unplanned, products, prods, mats, change, n, todayIdx, isOff, month }) {
   const t = useT();
   const lids = useMemo(() => lidLinks(products), [products]);
   if (!plan.rows.length) return null;
+  // rejada umuman yo'q, lekin oy davomida quyilgan mahsulotlar — jadval oxirida alohida qatorlar
+  const inPlan = new Set(plan.rows.map((r) => String(r.productId || "")).filter(Boolean));
+  const outside = showFact && unplanned ? [...unplanned].filter(([pid]) => !inPlan.has(pid)) : [];
+  const seenExtra = new Set(); // bir mahsulot rejada ikki qatorda bo'lsa — ortiqcha birinchi qatorda
   const workFrom = Array.from({ length: n }, (_, i) => i).filter((i) => i >= Math.max(0, Math.min(todayIdx, n)) && !isOff(dateOf(month, i)));
   return (
     <details className="plan-set mp-sum" open={editing || undefined}>
@@ -869,6 +939,7 @@ function Summary({ plan, editing, showFact, factOf, products, prods, mats, chang
               <th className="n">{t("Jo'natildi")}</th>
               <th className="n">{t("Oylik reja")}</th>
               {showFact && <th className="n">{t("Fakt")}</th>}
+              {showFact && <th className="n">{t("Rejadan tashqari")}</th>}
               <th className="n" title="Остаток заказа">{t("Qoldiq")}</th>
               <th className="n">m³</th>
               {editing && <th />}
@@ -934,6 +1005,17 @@ function Summary({ plan, editing, showFact, factOf, products, prods, mats, chang
                       )}
                     </td>
                   )}
+                  {showFact && (
+                    <td className="n">
+                      {(() => {
+                        const pid = String(r.productId || "");
+                        if (!pid || seenExtra.has(pid)) return "—";
+                        seenExtra.add(pid);
+                        const x = unplanned?.get(pid) || 0;
+                        return x ? <span className="mp-extra-n">+{fmt(x)}</span> : "—";
+                      })()}
+                    </td>
+                  )}
                   <td className={`n${left < 0 ? " warn-text" : left === 0 && rowOrdered(r) ? " ok" : ""}`} title={left < 0 ? t("Buyurtmadan ortiq rejalashtirilgan") : ""}>
                     {fmt(left)}
                   </td>
@@ -950,6 +1032,30 @@ function Summary({ plan, editing, showFact, factOf, products, prods, mats, chang
                       </div>
                     </td>
                   )}
+                </tr>
+              );
+            })}
+            {outside.map(([pid, x]) => {
+              const p = prods.get(pid);
+              return (
+                <tr key={`u:${pid}`} className="mp-unpl-row">
+                  <td>
+                    <span className="code">{p?.code || "—"}</span>
+                    <span className="sub">
+                      {p?.name ? `${show(p.name)} · ` : ""}
+                      {t("rejada yo'q")}
+                    </span>
+                  </td>
+                  <td className="n">—</td>
+                  <td className="n">—</td>
+                  <td className="n strong">0</td>
+                  <td className="n">{fmt(sum(facts?.get(pid) || []))}</td>
+                  <td className="n">
+                    <span className="mp-extra-n">+{fmt(x)}</span>
+                  </td>
+                  <td className="n">—</td>
+                  <td className="n">—</td>
+                  {editing && <td />}
                 </tr>
               );
             })}
