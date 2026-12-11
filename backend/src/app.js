@@ -40,6 +40,7 @@ app.use(
     allowedHeaders: ["Content-Type", "Authorization", "X-Factory"],
     exposedHeaders: ["Content-Disposition"],
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    maxAge: 7200, // brauzer OPTIONS (preflight) javobini 2 soat eslab qoladi — so'rovlar soni ~2 baravar kamayadi
   })
 );
 app.use(["/api/days", "/api/hr/personnel", "/api/finance", "/api/admin/factory-imports"], express.json({ limit: "12mb" }));

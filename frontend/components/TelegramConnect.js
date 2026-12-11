@@ -18,10 +18,10 @@ export default function TelegramConnect({ user, notify }) {
     try { setState(await api("/notifications/telegram")); } catch { setState({ configured: false, error: true }); }
   }, []);
   useEffect(() => { if (allowed) load(); }, [allowed, load]);
-  // havola ochilgandan keyin — ulanishni kutib, har 4 soniyada tekshiramiz (10 daqiqagacha)
+  // havola ochilgandan keyin — ulanishni kutib, har 10 soniyada tekshiramiz (10 daqiqagacha)
   useEffect(() => {
     if (!link || state?.connected) return;
-    const id = setInterval(load, 4000);
+    const id = setInterval(() => { if (!document.hidden) load(); }, 10000);
     const stop = setTimeout(() => clearInterval(id), 10 * 60 * 1000);
     return () => { clearInterval(id); clearTimeout(stop); };
   }, [link, state?.connected, load]);

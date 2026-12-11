@@ -5,6 +5,10 @@ import { fmtDate, fmtN } from "@/lib/calc";
 import { useT } from "@/lib/i18n";
 import Icon from "./Icon";
 
+const POLL_MS = 60_000; // bildirishnomalar daqiqada bir marta
+const MIN_GAP_MS = 20_000; // oynaga qaytganda — oxirgi so'rovdan 20 soniya o'tgan bo'lsa
+const MAX_BACKOFF_MS = 5 * 60_000;
+
 const titleFor = (item) => item.payload?.action === "cleared" ? "Kunlik reja bekor qilindi" : item.payload?.action === "created" ? "Kunlik reja kiritildi" : "Kunlik reja yangilandi";
 
 export default function NotificationCenter({ user, onOpenPlan, notify }) {
@@ -31,6 +35,8 @@ export default function NotificationCenter({ user, onOpenPlan, notify }) {
     let timer;
     let controller;
     let inFlight = false;
+    let failures = 0;
+    let lastPoll = 0;
     const poll = async () => {
       if (stopped || inFlight) return;
       clearTimeout(timer);
@@ -52,15 +58,27 @@ export default function NotificationCenter({ user, onOpenPlan, notify }) {
         setItems(incoming);
         setUnread(data.unreadCount || 0);
         setError("");
+        failures = 0;
       } catch (err) {
-        if (!stopped && !controller.signal.aborted) setError(err.message);
+        if (!stopped && !controller.signal.aborted) { setError(err.message); failures += 1; }
       } finally {
         inFlight = false;
-        if (!stopped) { setLoading(false); timer = setTimeout(poll, document.hidden ? 15000 : 2000); }
+        lastPoll = Date.now();
+        if (!stopped) { setLoading(false); schedule(); }
       }
     };
+    // Hosting (Imunify360) ko'p so'rovda IP'ni bloklaydi: sekin so'raymiz, yashirin oynada umuman so'ramaymiz,
+    // xato bo'lsa kutish vaqti 2 barobar oshadi (5 daqiqagacha).
+    const schedule = () => {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      timer = setTimeout(poll, Math.min(POLL_MS * 2 ** failures, MAX_BACKOFF_MS));
+    };
     refresh.current = poll;
-    const visible = () => { if (!document.hidden) poll(); };
+    const visible = () => {
+      if (document.hidden) { clearTimeout(timer); return; }
+      if (Date.now() - lastPoll > MIN_GAP_MS && failures === 0) poll(); else schedule();
+    };
     document.addEventListener("visibilitychange", visible);
     poll();
     return () => {
@@ -87,7 +105,7 @@ export default function NotificationCenter({ user, onOpenPlan, notify }) {
   }, [open, loadTelegram]);
   useEffect(() => {
     if (!open || !link || telegram?.connected) return;
-    const timer = setInterval(loadTelegram, 3000);
+    const timer = setInterval(() => { if (!document.hidden) loadTelegram(); }, 10000);
     return () => clearInterval(timer);
   }, [open, link, telegram?.connected, loadTelegram]);
 
