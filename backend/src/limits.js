@@ -1,4 +1,10 @@
+import { timingSafeEqual } from "node:crypto";
 import { q } from "./db.js";
+
+const safeSecret = (given, secret) => {
+  const a = Buffer.from(String(given || "")), b = Buffer.from(String(secret));
+  return a.length === b.length && timingSafeEqual(a, b);
+};
 
 /*
  * Kirish urinishlarini cheklash.
@@ -19,6 +25,10 @@ const WINDOW_MIN = 15; // shuncha vaqt urinish bo'lmasa, hisob nolga tushadi
  * birinchisini foydalanuvchi o'zi soxtalashtirishi mumkin.
  */
 export function clientIp(req) {
+  // Frontend (zavodlar.uz/api) orqali kelgan so'rov: haqiqiy IP'ni frontend x-client-ip'da yuboradi.
+  // Faqat PROXY_SECRET mos kelsa ishoniladi — aks holda har kim IP'sini soxtalashtira oladi.
+  const secret = process.env.PROXY_SECRET;
+  if (secret && req.get("x-client-ip") && safeSecret(req.get("x-proxy-secret"), secret)) return req.get("x-client-ip");
   // Vercel: mijoz IP'sini Vercel o'zi x-real-ip ga yozadi (foydalanuvchi soxtalashtira olmaydi)
   if (process.env.VERCEL) {
     const ip = req.get("x-real-ip");

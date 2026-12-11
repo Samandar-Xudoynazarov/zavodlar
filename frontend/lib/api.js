@@ -1,4 +1,9 @@
-const BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/+$/, "");
+// NEXT_PUBLIC_API_URL="/" — API sayt bilan bir domenda (zavodlar.uz/api), Next.js uni backendga uzatadi
+// (app/api/[...path]/route.js). Shunda hostingning bot-tekshiruvi (Imunify360) API so'rovlarini to'smaydi.
+const RAW_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const BASE = RAW_BASE.trim() === "/" ? "" : RAW_BASE.replace(/\/+$/, "");
+/** Backend manzili + yo'l: apiUrl("/hr/...") -> ".../api/hr/..." */
+export const apiUrl = (path) => `${BASE}/api${path}`;
 const KEY = "pto.token";
 const FKEY = "zavod.factory"; // bosh ofis foydalanuvchisi tanlagan zavod
 
@@ -35,7 +40,7 @@ export function setToken(t) {
 async function request(path, { method = "GET", body, raw = false, signal } = {}) {
   let res;
   try {
-    res = await fetch(`${BASE}/api${path}`, {
+    res = await fetch(apiUrl(path), {
       method,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}`, ...(getFactory() && { "X-Factory": getFactory() }) },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -85,7 +90,7 @@ export async function download(path, fallbackName) {
 export async function login(username, password) {
   let res;
   try {
-    res = await fetch(`${BASE}/api/login`, {
+    res = await fetch(apiUrl("/login"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),

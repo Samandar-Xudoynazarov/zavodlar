@@ -1,6 +1,6 @@
 "use client";
 import { useCallback,useEffect,useRef,useState } from 'react';
-import { api,getToken,getFactory } from '@/lib/api';
+import { api,getToken,getFactory,apiUrl} from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useUser } from '@/lib/role';
 import { deliverBlob } from '@/lib/share';
@@ -22,7 +22,7 @@ export default function HrSignedTimesheet({month,status,onPrint,onOpenArchive,no
  const upload=file=>run(async()=>{
   if(!isPdf(file)||file.size>3145728)throw new Error(t('Faqat PDF fayl tanlang (3 MB gacha)'));
   const params=new URLSearchParams({month,name:file.name,title:t('Imzolangan tabel')});
-  const res=await fetch((process.env.NEXT_PUBLIC_API_URL||'http://localhost:4000').replace(/\/+$/,'')+'/api/hr/personnel-documents/timesheets?'+params,{method:'POST',headers:{'Content-Type':'application/octet-stream',Authorization:`Bearer ${getToken()}`,...(getFactory()?{'X-Factory':getFactory()}:{})},body:file});
+  const res=await fetch(apiUrl('/hr/personnel-documents/timesheets?'+params),{method:'POST',headers:{'Content-Type':'application/octet-stream',Authorization:`Bearer ${getToken()}`,...(getFactory()?{'X-Factory':getFactory()}:{})},body:file});
   if(!res.ok){const body=await res.json().catch(()=>({}));throw new Error(body.error||t('Fayl yuklanmadi'));}
   await load();notify?.('Saqlandi');
  });

@@ -2,7 +2,7 @@
 import { show } from '@/lib/i18n';
 import { matches } from '@/lib/script';
 import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
-import { api,getToken,getFactory } from '@/lib/api';
+import { api,getToken,getFactory,apiUrl} from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useUser } from '@/lib/role';
 import { today } from '@/lib/calc';
@@ -75,7 +75,7 @@ export default function HrDocuments({notify,openForm,onViewChange,onOpenEmployee
  async function upload(event){event.preventDefault();const form=event.currentTarget,values=new FormData(form);await run(async()=>{
   if(!file||file.size>3145728)throw new Error('PDF, JPG yoki PNG fayl tanlang (3 MB gacha)');
   const params=new URLSearchParams({name:file.name,mime:file.type,title:String(values.get('title')),category:String(values.get('category')),date:String(values.get('date')||'')});
-  const response=await fetch((process.env.NEXT_PUBLIC_API_URL||'http://localhost:4000').replace(/\/+$/,'')+'/api/hr/personnel-documents/company-files?'+params,{method:'POST',headers:{'Content-Type':'application/octet-stream',Authorization:`Bearer ${getToken()}`,...(getFactory()?{'X-Factory':getFactory()}: {})},body:file});
+  const response=await fetch(apiUrl('/hr/personnel-documents/company-files?'+params),{method:'POST',headers:{'Content-Type':'application/octet-stream',Authorization:`Bearer ${getToken()}`,...(getFactory()?{'X-Factory':getFactory()}: {})},body:file});
   if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.error||'Fayl yuklanmadi');}setFile(null);form.reset();setUploadOpen(false);await load();setGroup('company');setEmployeeId('');setDepartment('');setQuery('');setStatus('');setYear('');notify('Saqlandi');
  });}
  if(!data)return <section className="sheet hr-document-center"><p>{error||t('Yuklanmoqda…')}</p>{error&&<button className="btn" onClick={load}>{t('Qayta yuklash')}</button>}</section>;

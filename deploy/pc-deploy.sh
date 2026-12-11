@@ -9,11 +9,10 @@ die() { printf '\n\033[1;31mXATO: %s\033[0m\n' "$1"; exit 1; }
 
 # 1) Serverdagi backend manzili (bir marta so'raladi, frontend/.env.production.local ga yoziladi, git'ga tushmaydi)
 ENVP="frontend/.env.production.local"
-if ! grep -q '^NEXT_PUBLIC_API_URL=https://' "$ENVP" 2>/dev/null; then
-  read -rp "Serverdagi BACKEND manzili (masalan https://api.sayt.uz): " url
-  url="${url%/}"
-  [[ "$url" == https://* ]] || die "Manzil https:// bilan boshlanishi kerak"
-  printf 'NEXT_PUBLIC_API_URL=%s\n' "$url" > "$ENVP"
+# "/" — API sayt bilan bir domenda (zavodlar.uz/api), frontend so'rovni backendga o'zi uzatadi (BACKEND_URL).
+# Bu hostingning bot-tekshiruvi (Imunify360) API so'rovlarini to'smasligi uchun. Standart qiymat shu.
+if ! grep -qE '^NEXT_PUBLIC_API_URL=(https://|/$)' "$ENVP" 2>/dev/null; then
+  printf 'NEXT_PUBLIC_API_URL=/\n' > "$ENVP"
 fi
 API_URL="$(grep '^NEXT_PUBLIC_API_URL=' "$ENVP" | cut -d= -f2-)"
 echo "Backend manzili: $API_URL"

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback,useEffect,useState } from 'react';
-import { api,getFactory,getToken } from '@/lib/api';
+import { api,getFactory,getToken,apiUrl} from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useUser } from '@/lib/role';
 import { today } from '@/lib/calc';
@@ -55,7 +55,7 @@ export default function HrEmployeeProfile({employeeId,refreshKey,onBack,onEdit,o
  }
  async function upload(slot,file){
   if(!file)return;if(file.size>3145728)throw new Error('Fayl hajmi 3 MB dan oshmasin');
-  const url=(process.env.NEXT_PUBLIC_API_URL||'http://localhost:4000').replace(/\/+$/,'')+'/api'+base+'/files?'+new URLSearchParams({slot,name:file.name,mime:file.type});
+  const url=apiUrl(base+'/files?'+new URLSearchParams({slot,name:file.name,mime:file.type}));
   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/octet-stream',Authorization:`Bearer ${getToken()}`,...(getFactory()?{'X-Factory':getFactory()}: {})},body:file});
   if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.error||'Fayl yuklanmadi');}await load();notify('Saqlandi');
  }
