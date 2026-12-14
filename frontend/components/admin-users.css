@@ -1,0 +1,16 @@
+/* Boshqaruv → Foydalanuvchilar: jadval o'rniga kartochkalar (2026-12 dizayn) */
+.user-cards{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.user-card{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);min-width:0}
+.user-card.off{opacity:.7}
+.user-ava{flex:none;width:38px;height:38px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:13px;font-weight:700}
+.user-main{min-width:0;flex:1;display:grid;gap:2px}
+.user-name{font-weight:600;overflow-wrap:anywhere}
+.user-me{margin-left:6px;font-size:12px;font-weight:500;color:var(--ink-3)}
+.user-login{font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
+.user-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.user-role{font-size:12px;font-weight:600;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:2px 9px}
+.user-flag{font-size:12px;font-weight:600;background:var(--signal-soft);color:var(--ink);border-radius:999px;padding:2px 9px}
+.user-flag.bad{background:var(--bad-soft);color:var(--bad)}
+.user-seen{font-size:12px;color:var(--ink-3)}
+.user-acts{margin-top:10px;flex-wrap:wrap}
+@media (max-width:560px){.user-cards{grid-template-columns:1fr}}

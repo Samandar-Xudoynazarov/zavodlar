@@ -6,14 +6,14 @@ button.pcard:hover,button.pcard:focus-visible{border-color:var(--accent)}
 .pcard-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
 .pcard-title{display:grid;gap:2px;min-width:0}
 .pcard-title .code{font-size:14px;font-weight:600;white-space:normal;overflow-wrap:anywhere}
-.pcard-title .name{color:var(--ink-2);font-size:12.5px;overflow-wrap:anywhere}
+.pcard-title .name{color:var(--ink-2);font-size:13px;overflow-wrap:anywhere}
 .pcard-big{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;line-height:1.1}
 .pcard-big small{display:block;font-size:11px;font-weight:500;color:var(--ink-3)}
 .pcard-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:0}
 .pcard-stats > div{display:grid;gap:1px;min-width:0}
-.pcard-stats dt{font-size:11.5px;color:var(--ink-3)}
-.pcard-stats dd{margin:0;font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.pcard-stats dd .sub{display:block;font-weight:400;font-size:11.5px;color:var(--ink-3)}
+.pcard-stats dt{font-size:12px;color:var(--ink-3)}
+.pcard-stats dd{margin:0;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pcard-stats dd .sub{display:block;font-weight:400;font-size:12px;color:var(--ink-3)}
 .pcard-note{font-size:12px;color:var(--bad)}
 .pcard-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:4px}
 .pcard.neg{border-color:var(--bad)}
@@ -26,3 +26,22 @@ button.pcard:hover,button.pcard:focus-visible{border-color:var(--accent)}
 .ps-hist-head .icon-btn[aria-pressed="true"]{color:var(--accent)}
 .ps-hist-range{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
 .ps-hist-range input[type="date"]{flex:1 1 140px;min-width:0}
+/* Tayyor mahsulot: guruh bo'yicha bo'limlar va ixcham kartochkalar (2026-12 dizayn) */
+.fg-groups{display:grid;gap:22px}
+.fg-group-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.fg-group-head h3{margin:0;font-size:18px;font-weight:700;color:var(--ink)}
+.fg-group-head span{font-size:14px;color:var(--ink-2)}
+.fg-group-head b{color:var(--ink)}
+.fg-tiles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.fg-tile{display:flex;flex-direction:column;gap:6px;width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);color:inherit;font:inherit;text-align:left;cursor:pointer;min-width:0}
+.fg-tile:hover,.fg-tile:focus-visible{border-color:var(--accent)}
+.fg-tile.neg{border-color:var(--bad)}
+.fg-tile-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-width:0}
+.fg-tile-head .code{font-weight:700;font-size:15px;min-width:0;overflow-wrap:anywhere}
+.fg-tile-head .big{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fg-tile.neg .big,.fg-tile.neg .fg-cap{color:var(--bad)}
+.fg-bar{display:block;height:5px;border-radius:999px;background:var(--line-2);overflow:hidden}
+.fg-bar span{display:block;height:100%;border-radius:999px;background:var(--accent)}
+.fg-cap{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.fg-cap .late{display:block;color:var(--bad)}
+@media (max-width:560px){.fg-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}

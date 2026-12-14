@@ -1,9 +1,9 @@
 .pay-register,
 .contract-review,
 .supplier-materials {
-  --ledger-teal: #115c54;
+  --ledger-teal: var(--accent);
   --ledger-amber: #936019;
-  --ledger-rule: #d8e2de;
+  --ledger-rule: var(--line);
   font-variant-numeric: tabular-nums;
 }
 .pay-summary {
@@ -38,7 +38,7 @@
 .pay-progress {
   height: 9px;
   background: #e4b76d;
-  border-radius: 5px;
+  border-radius: 4px;
   overflow: hidden;
 }
 .pay-progress i {
@@ -47,7 +47,7 @@
   background: var(--ledger-teal);
 }
 .pay-legend {
-  color: #4c605d;
+  color: var(--ink-2);
 }
 .pay-register button[aria-pressed="true"],
 .contract-decision button[aria-pressed="true"] {
@@ -64,7 +64,7 @@
 .pay-history,
 .contract-line {
   border: 1px solid var(--ledger-rule);
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 16px;
   margin: 14px 0;
 }
@@ -85,7 +85,7 @@
   max-width: 96vw;
   max-height: 92vh;
   border: 1px solid var(--ledger-rule);
-  border-radius: 14px;
+  border-radius: 12px;
   padding: clamp(14px, 2vw, 28px);
   color: inherit;
   background: var(--surface, #fff);
@@ -134,14 +134,14 @@
   width: 100%;
 }
 .contract-decision {
-  background: #fff3d9;
+  background: var(--signal-soft);
   color: #644619;
   border-radius: 8px;
   padding: 10px;
 }
 .contract-removed {
   padding: 8px;
-  color: #5c6562;
+  color: var(--ink-2);
 }
 .supplier-materials details {
   padding: 10px 0;

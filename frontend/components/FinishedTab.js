@@ -1,10 +1,10 @@
 "use client";
 import { useNoMoney } from "@/lib/money";
 import { show } from "@/lib/i18n";
-import { matches } from "@/lib/script";
+import { matches, toLat } from "@/lib/script";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { tr, useT } from "@/lib/i18n";
+import { tr, useI18n, useT } from "@/lib/i18n";
 import { useUser } from "@/lib/role";
 import ProductFixDialog from "./ProductFixDialog";
 import { BRAK_REASONS, brakLabel, costCard, fmt, fmtDate, fmtN, shiftDate, today } from "@/lib/calc";
@@ -28,6 +28,7 @@ const cost = (p, mats) => (p?.calc?.items?.length ? costCard(p, mats).itogo : 0)
 /** Tayyor mahsulot ombori va brak hisobi */
 export default function FinishedTab({ data, notify, version }) {
   const t = useT();
+  const { lang } = useI18n();
   const { products, prods, mats, orders } = data;
   const [view, setView] = useState("stock");
   const [period, setPeriod] = useState("m0");
@@ -86,6 +87,19 @@ export default function FinishedTab({ data, notify, version }) {
         .sort((a, b) => b.end - a.end),
     [products, stock, reserved, mats, s]
   );
+  // mahsulot guruhlari bo'yicha bo'limlar: eng ko'p qoldiq birinchi
+  const groups = useMemo(() => {
+    const m = new Map();
+    for (const r of rows) {
+      const name = r.p.group || "";
+      if (!m.has(name)) m.set(name, { name, label: name ? (lang === "uz" ? toLat(name) : show(name)) : t("Boshqa"), rows: [], total: 0, value: 0 });
+      const g = m.get(name);
+      g.rows.push(r);
+      g.total += Math.max(0, r.end);
+      g.value += r.value;
+    }
+    return [...m.values()].sort((a, b) => b.total - a.total);
+  }, [rows, t, lang]);
   const total = rows.reduce((a, r) => a + Math.max(0, r.end), 0);
   const value = rows.reduce((a, r) => a + r.value, 0);
   const res = rows.reduce((a, r) => a + r.res, 0);
@@ -179,49 +193,42 @@ export default function FinishedTab({ data, notify, version }) {
             ) : !rows.length ? (
               <div className="empty">{t("Omborda tayyor mahsulot yo'q.")}</div>
             ) : (
-              <ul className="pgrid">
-                {rows.map((r) => (
-                  <li key={r.p.id}>
-                    <button type="button" className={`pcard${r.end < 0 ? " neg" : ""}`} onClick={() => setOpen(r.p)}>
-                      <span className="pcard-head">
-                        <span className="pcard-title">
-                          <span className="code">{r.p.code}</span>
-                          {r.p.name && <span className="name">{show(r.p.name)}</span>}
-                        </span>
-                        <span className={`pcard-big${r.end < 0 ? " late" : ""}`}>
-                          {fmtN(r.end)}
-                          <small>{t("Qoldiq")}</small>
-                        </span>
+              <div className="fg-groups">
+                {groups.map((g) => (
+                  <section key={g.name} className="fg-group" aria-label={g.label}>
+                    <div className="fg-group-head">
+                      <h3>{g.label}</h3>
+                      <span>
+                        <b>{fmtN(g.total)} {t("dona")}</b>
+                        {!noMoney && g.value > 0 && <> · {fmt(g.value / 1e6, 1)} {t("mln so'm")}</>}
                       </span>
-                      <dl className="pcard-stats">
-                        <div>
-                          <dt>{t("Band")}</dt>
-                          <dd>{r.res ? fmtN(r.res) : "—"}</dd>
-                        </div>
-                        <div>
-                          <dt>{t("Bo'sh")}</dt>
-                          <dd>
-                            {fmtN(Math.max(0, r.free))}
-                            {r.need > 0 && <span className="sub late">{t("yetmaydi {n}", { n: fmtN(r.need) })}</span>}
-                          </dd>
-                        </div>
-                        {!noMoney && (
-                          <div>
-                            <dt>{t("Tannarx")}</dt>
-                            <dd>{r.c ? fmt(r.c) : "—"}</dd>
-                          </div>
-                        )}
-                        {!noMoney && (
-                          <div>
-                            <dt>{t("Qiymati")}</dt>
-                            <dd>{r.value ? fmt(r.value) : "—"}</dd>
-                          </div>
-                        )}
-                      </dl>
-                    </button>
-                  </li>
+                    </div>
+                    <ul className="fg-tiles">
+                      {g.rows.map((r) => {
+                        const pos = Math.max(0, r.end);
+                        const pct = pos ? Math.min(100, (r.res / pos) * 100) : 0;
+                        return (
+                          <li key={r.p.id}>
+                            <button type="button" className={`fg-tile${r.end < 0 ? " neg" : ""}`} onClick={() => setOpen(r.p)} title={r.p.name ? show(r.p.name) : undefined}>
+                              <span className="fg-tile-head">
+                                <span className="code">{r.p.code}</span>
+                                <span className="big">{fmtN(r.end)}</span>
+                              </span>
+                              <span className="fg-bar" aria-hidden="true"><span style={{ width: `${Math.max(pct, pos ? 2 : 0)}%` }} /></span>
+                              <span className="fg-cap">
+                                {r.end < 0
+                                  ? t("Qoldiq minusda: jo'natilgani quyilganidan ko'p")
+                                  : `${t("Band")} ${r.res ? fmtN(r.res) : 0} · ${t("Bo'sh")} ${fmtN(Math.max(0, r.free))}`}
+                                {r.need > 0 && <span className="late">{t("yetmaydi {n}", { n: fmtN(r.need) })}</span>}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
+              </div>
             )}
           </div>
           {rep?.fixes?.length > 0 && (

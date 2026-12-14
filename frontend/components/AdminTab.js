@@ -9,6 +9,7 @@ import Icon from "./Icon";
 import FactoryImport from "./FactoryImport";
 import FactoryIdentity from "./FactoryIdentity";
 import ErrorIncidents from "./ErrorIncidents";
+import "./admin-users.css";
 
 /* ================= yordamchilar ================= */
 const TZ = "Asia/Tashkent";
@@ -80,6 +81,9 @@ function valueLabel(v, data) {
 }
 
 /* ================= Foydalanuvchilar ================= */
+// ism-familiyaning bosh harflari (kartochkadagi doira uchun)
+const initials = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase() || "?";
+
 function Users({ openForm, notify, factories }) {
   const { user: me, isHQAdmin } = useUser();
   const [list, setList] = useState(null);
@@ -167,57 +171,42 @@ function Users({ openForm, notify, factories }) {
         <button className="btn primary" onClick={() => userForm()}>
           <Icon name="plus" /> {tr("Foydalanuvchi qo'shish")}</button>
       </div>
-      <div className="tbl-wrap" style={{ marginTop: 10 }}>
-        {!list ? (
-          <div className="loading">{tr("Yuklanmoqda…")}</div>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>{tr("Login")}</th>
-                <th>{tr("Ism")}</th>
-                <th>{tr("Rol")}</th>
-                <th>{tr("Zavod")}</th>
-                <th>{tr("Holat")}</th>
-                <th>{tr("Oxirgi kirish")}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((u) => (
-                <tr key={u.id}>
-                  <td>
-                    <span className="code">{u.username}</span>
-                    {u.id === me?.id && <span className="sub">{tr("bu siz")}</span>}
-                  </td>
-                  <td>{u.name}</td>
-                  <td>{tr(roleLabel(u.role))}</td>
-                  <td>{factoryName(u.factoryId)}</td>
-                  <td>
-                    {u.active ? <span className="pill st-tayyor">{tr("Faol")}</span> : <span className="pill st-topshirildi">{tr("O'chirilgan")}</span>}
-                    {u.mustChangePassword && <span className="sub">{tr("parolni almashtirishi kerak")}</span>}
-                  </td>
-                  <td className="num">{fmtDateTime(u.lastLoginAt)}</td>
-                  <td>
-                    <div className="acts">
-                      <button className="btn sm" onClick={() => userForm(u)}>{tr("Tahrirlash")}</button>
-                      <button className="btn sm" onClick={() => resetForm(u)}>{tr("Parol")}</button>
-                      {u.id !== me?.id && (
-                        <>
-                          <button className="btn sm" onClick={() => setActive(u, !u.active)}>
-                            {u.active ? tr("Bloklash") : tr("Faollashtirish")}
-                          </button>
-                          <DeleteButton onConfirm={() => del(u)} />
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      {!list ? (
+        <div className="loading" style={{ marginTop: 10 }}>{tr("Yuklanmoqda…")}</div>
+      ) : (
+        <ul className="user-cards">
+          {list.map((u) => (
+            <li key={u.id} className={`user-card${u.active ? "" : " off"}`}>
+              <span className="user-ava" aria-hidden="true">{initials(u.name || u.username)}</span>
+              <div className="user-main">
+                <div className="user-name">
+                  {u.name || <span className="muted">{tr("Ism yozilmagan")}</span>}
+                  {u.id === me?.id && <span className="user-me">{tr("bu siz")}</span>}
+                </div>
+                <div className="user-login">@{u.username} · {factoryName(u.factoryId)}</div>
+                <div className="user-tags">
+                  <span className="user-role">{tr(roleLabel(u.role))}</span>
+                  {!u.active && <span className="user-flag bad">{tr("O'chirilgan")}</span>}
+                  {u.mustChangePassword && <span className="user-flag">{tr("parolni almashtirishi kerak")}</span>}
+                  <span className="user-seen">{u.lastLoginAt ? `${tr("Oxirgi kirish")}: ${fmtDateTime(u.lastLoginAt)}` : tr("Hali kirmagan")}</span>
+                </div>
+                <div className="acts user-acts">
+                  <button className="btn sm" onClick={() => userForm(u)}>{tr("Tahrirlash")}</button>
+                  <button className="btn sm" onClick={() => resetForm(u)}>{tr("Parol")}</button>
+                  {u.id !== me?.id && (
+                    <>
+                      <button className="btn sm" onClick={() => setActive(u, !u.active)}>
+                        {u.active ? tr("Bloklash") : tr("Faollashtirish")}
+                      </button>
+                      <DeleteButton onConfirm={() => del(u)} />
+                    </>
+                  )}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="hint" style={{ marginTop: 8 }}>
         <strong>{tr("Zavod")}</strong>{": "}{tr("har bir xodim bitta zavodga biriktiriladi va faqat o'sha zavodni ko'radi.")} <strong>{tr("Bosh ofis (barcha zavodlar)")}</strong>{": "}{tr("faqat administrator (sozlash uchun) va kuzatuvchi — bosh nazoratchi: hamma zavodni ko'radi, Excel yuklab oladi, hech narsa kiritmaydi.")} <strong>{tr("Administrator")}</strong> {tr("va")} <strong>{tr("Zavod rahbari")}</strong> {tr("o'z zavodida hamma narsani va foydalanuvchilarni boshqaradi.")} <strong>{tr("ПТО muhandisi")}</strong> {tr("hisobot, ombor, buyurtma, katalog va materiallarni tahrirlaydi.")} <strong>{tr("Sex boshlig'i (usta)")}</strong> {tr("kunlik rejani tuzadi, faktni, xomashyo sarfini va izohni yozadi (jo'natish va kirimni o'zgartira olmaydi).")} <strong>{tr("Omborchi")}</strong> {tr("ombor kirim-chiqimini, sex va texnikani yuritadi.")} <strong>{tr("Kuzatuvchi")}</strong> {tr("va")} <strong>{tr("Kurator")}</strong> {tr(
           "o'ziga ochilgan bo'limlarni ko'radi va fayllarni yuklab oladi, lekin tahrirlamaydi. Kadrlar va oylik bo'limiga ruxsati yo'q."
@@ -380,10 +369,10 @@ function Backup({ notify }) {
     loadLast();
   }, [loadLast]);
 
-  async function run() {
+  async function run(withFiles = false) {
     setBusy(true);
     try {
-      const name = await download("/backup", "zavod-backup.json");
+      const name = await download(withFiles ? "/backup?files=1" : "/backup", "zavod-backup.json");
       notify(tr("{f} yuklab olindi", { f: name }));
       await loadLast();
     } catch (e) {
@@ -404,6 +393,9 @@ function Backup({ notify }) {
           <p className="hint" style={{ marginTop: 4 }}>{tr(
             "Materiallar, mahsulotlar, barcha kunlik hisobotlar, buyurtmalar va sozlamalar. Parollar faylga yozilmaydi."
           )}</p>
+          <p className="hint" style={{ marginTop: 4 }}>{tr(
+            "Yuklangan PDF va rasmlar serverda alohida papkada saqlanadi, oddiy zaxiraga kirmaydi. Ularni ham olish uchun «Fayllar bilan» tugmasini bosing."
+          )}</p>
           <p className={`hint ${last === null || days > 7 ? "warn-text" : ""}`} style={{ marginTop: 6 }}>
             {last === undefined
               ? ""
@@ -413,9 +405,14 @@ function Backup({ notify }) {
                   (days > 7 ? tr(" — {n} kun oldin, yangisini oling", { n: days }) : "")}
           </p>
         </div>
-        <button className="btn primary" onClick={run} disabled={busy}>
-          <Icon name="download" /> {busy ? tr("Tayyorlanmoqda…") : tr("Yuklab olish")}
-        </button>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <button className="btn primary" onClick={() => run(false)} disabled={busy}>
+            <Icon name="download" /> {busy ? tr("Tayyorlanmoqda…") : tr("Yuklab olish")}
+          </button>
+          <button className="btn" onClick={() => run(true)} disabled={busy} title={tr("PDF va rasmlar ham faylga qo‘shiladi (hajmi katta bo‘ladi)")}>
+            <Icon name="download" /> {tr("Fayllar bilan")}
+          </button>
+        </div>
       </div>
       <details className="howto">
         <summary>{tr("Zaxiradan qanday tiklanadi?")}</summary>

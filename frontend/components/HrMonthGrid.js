@@ -44,27 +44,34 @@ export default function HrMonthGrid({ employees, doc, month, onPick }) {
       <span><i style={{ border: '1px dashed var(--ink-3)' }}/>{t('belgilanmagan')}</span>
     </div>
     {unmarked > 0 && <p className="notice">{t('Bugungacha belgilanmagan ish kunlari')}: {unmarked}</p>}
-    <div className="hrx-grid" role="region" aria-label={t('Oylik tabel')} tabIndex={0}>
-      <table>
-        <thead><tr><th className="nm">{t('Xodim')}</th>{days.map(d => <th key={d} className={rest(d) ? 'wk' : ''}>{d}<br/>{t(WEEK[new Date(dateOf(month, d) + 'T00:00:00Z').getUTCDay()])}</th>)}<th>{t('Ish kuni')}</th><th>{t('Ish soati')}</th></tr></thead>
-        <tbody>
-          {rows.map(g => [
-            <tr key={'g' + g.name} className="grp"><td colSpan={last + 3}>{g.name ? show(g.name) : t('Bo‘limsiz')} · {g.list.length}</td></tr>,
-            ...g.list.map(({ e, cells, worked, hours }) => <tr key={e.id}>
-              <td className="nm"><b>{show(e.name)}</b><small>{e.code} · {show(e.position) || '—'}</small></td>
-              {cells.map(({ d, st, h }) => <td key={d} className={rest(d) ? 'wk' : ''}>
-                {st === 'out'
-                  ? <span className="hrx-cell out" aria-hidden="true"/>
-                  : <button type="button" className={`hrx-cell ${st}`} title={`${String(d).padStart(2, '0')}.${month.slice(5)} · ${t(label(st))}${h ? ` · ${fmtN(h, 2)} ${t('soat')}` : ''}`} aria-label={`${show(e.name)}, ${d}: ${t(label(st))}`} onClick={() => onPick?.(e.id, d)}>
-                    {st === 'work' ? (h ? fmtN(h, 1) : '') : LETTER[st] || ''}
-                  </button>}
-              </td>)}
-              <td className="tot">{worked}</td><td className="tot">{fmtN(hours, 2)}</td>
-            </tr>),
-          ])}
-          {!!employees.length && <tr className="grp"><td className="nm">{t('Jami')}</td>{dayHours.map((h, i) => <td key={i} className={rest(i + 1) ? 'wk' : ''} style={{ fontSize: 10.5 }}>{h ? fmtN(h, 0) : ''}</td>)}<td className="tot">{rows.reduce((s, g) => s + g.list.reduce((a, r) => a + r.worked, 0), 0)}</td><td className="tot">{fmtN(dayHours.reduce((a, b) => a + b, 0), 2)}</td></tr>}
-        </tbody>
-      </table>
+    <div className="hmg-groups">
+      {rows.map(g => {
+        const gw = g.list.reduce((a, r) => a + r.worked, 0), gh = g.list.reduce((a, r) => a + r.hours, 0);
+        return <section key={'g' + g.name} className="hmg-card" aria-label={g.name ? show(g.name) : t('Bo‘limsiz')}>
+          <div className="hmg-head">
+            <h3>{g.name ? show(g.name) : t('Bo‘limsiz')}</h3>
+            <span><b>{g.list.length}</b> {t('xodim')} · {gw} {t('Ish kuni')} · {fmtN(gh, 0)} {t('soat')}</span>
+          </div>
+          <div className="hmg-scroll" role="region" aria-label={t('Oylik tabel')} tabIndex={0}>
+            <div className="hmg-row hmg-days" aria-hidden="true">
+              <span className="hmg-nm" />
+              <span className="hmg-cells">{days.map(d => <span key={d} className={`hmg-dn${rest(d) ? ' wk' : ''}`}>{t(WEEK[new Date(dateOf(month, d) + 'T00:00:00Z').getUTCDay()])}</span>)}</span>
+              <span className="hmg-tot" />
+            </div>
+            {g.list.map(({ e, cells, worked, hours }) => <div key={e.id} className="hmg-row">
+              <span className="hmg-nm"><b>{show(e.name)}</b><small>{show(e.position) || '—'}</small></span>
+              <span className="hmg-cells">
+                {cells.map(({ d, st, h }) => st === 'out'
+                  ? <span key={d} className="hrx-cell out" aria-hidden="true"/>
+                  : <button key={d} type="button" className={`hrx-cell ${st}${rest(d) ? ' wk' : ''}`} title={`${String(d).padStart(2, '0')}.${month.slice(5)} · ${t(label(st))}${h ? ` · ${fmtN(h, 2)} ${t('soat')}` : ''}`} aria-label={`${show(e.name)}, ${d}: ${t(label(st))}`} onClick={() => onPick?.(e.id, d)}>
+                    {st === 'work' ? (h ? fmtN(h, 1) : d) : LETTER[st] || d}
+                  </button>)}
+              </span>
+              <span className="hmg-tot"><b>{fmtN(hours, 0)}</b><small>{worked} {t('kun')}</small></span>
+            </div>)}
+          </div>
+        </section>;
+      })}
     </div>
     {!employees.length && <p className="empty">{t('Xodimlar hali kiritilmagan')}</p>}
     <p className="hint">{t('Katakni bosing: o‘sha xodimning oylik kalendari ochiladi va kunni tahrirlash mumkin.')}</p>

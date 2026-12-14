@@ -3,6 +3,17 @@
 // Lug'atda shu kalit allaqachon bo'lsa, o'sha tarjima ustun turadi.
 // Yangi matn qo'shganda tekshirish: node scripts/i18n-check.mjs
 export const RU_EXTRA = {
+  "Fayllar bilan": "С файлами",
+  "PDF va rasmlar ham faylga qo‘shiladi (hajmi katta bo‘ladi)": "PDF и изображения тоже попадут в файл (размер будет большим)",
+  "Yuklangan PDF va rasmlar serverda alohida papkada saqlanadi, oddiy zaxiraga kirmaydi. Ularni ham olish uchun «Fayllar bilan» tugmasini bosing.": "Загруженные PDF и изображения хранятся на сервере в отдельной папке и не входят в обычную копию. Чтобы получить и их, нажмите «С файлами».",
+  // Tabel: bo'lim kartochkalari
+  "xodim": "сотр.",
+  // Boshqaruv: foydalanuvchi kartochkalari
+  "Ism yozilmagan": "Имя не указано",
+  "Hali kirmagan": "Ещё не входил",
+  // Tayyor mahsulot: guruhlangan kartochkalar
+  "Boshqa": "Прочее",
+  "Qoldiq minusda: jo'natilgani quyilganidan ko'p": "Остаток в минусе: отгружено больше, чем произведено",
   // Foyda va zarar (yangi ko'rinish)
   "6 oylik natija": "Итог за 6 месяцев",
   "Oldingi oylar": "Предыдущие месяцы",
