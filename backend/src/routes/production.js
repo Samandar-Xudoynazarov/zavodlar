@@ -331,13 +331,13 @@ r.get('/orders/:id/products/:productId/shipments', async(req,res)=>{
  if(!isId(req.params.id)||!isId(req.params.productId))return notFound(res);
  const order=await one('SELECT * FROM orders WHERE factory_id=$1 AND id=$2',[req.factoryId,req.params.id]);
  if(!order||!itemsOf(order).some(i=>i.productId===req.params.productId))return notFound(res);
- const days=await rows(`SELECT d.date,s.line AS shipment,doc.number AS dispatch_no,doc.id AS document_id
+ const days=await rows(`SELECT d.date,s.idx-1 AS line_index,s.line AS shipment,doc.number AS dispatch_no,doc.id AS document_id
  FROM days d CROSS JOIN LATERAL jsonb_array_elements(d.shipments) WITH ORDINALITY s(line,idx)
  LEFT JOIN dispatch_documents doc ON doc.id::text=s.line->>'dispatchId' AND doc.factory_id=d.factory_id
  WHERE d.factory_id=$1 AND s.line->>'orderId'=$2 AND s.line->>'productId'=$3 ORDER BY d.date DESC,s.idx DESC`,[req.factoryId,order.id,req.params.productId]);
  const legacy=await rows(`SELECT id,date,qty,dispatch_no,vehicle,receiver,note,name,size_bytes,created_by,created_at,voided_at,void_reason
  FROM legacy_shipments WHERE factory_id=$1 AND order_id=$2 AND product_id=$3 ORDER BY date DESC,created_at DESC`,[req.factoryId,order.id,req.params.productId]);
- res.json({shippedBefore:+itemsOf(order).find(i=>i.productId===req.params.productId).shippedBefore||0,shipments:days.map(d=>({date:d.date,...d.shipment,dispatchId:d.documentId||null,dispatchNo:d.dispatchNo||d.shipment.dispatchNo||''})),legacy});
+ res.json({shippedBefore:+itemsOf(order).find(i=>i.productId===req.params.productId).shippedBefore||0,shipments:days.map(d=>({date:d.date,...d.shipment,index:+d.lineIndex,dispatchId:d.documentId||null,dispatchNo:d.dispatchNo||d.shipment.dispatchNo||''})),legacy});
 });
 r.get('/dispatch-documents/:id/pdf',async(req,res)=>{
  if(!isId(req.params.id))return notFound(res);

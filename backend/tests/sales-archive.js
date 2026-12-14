@@ -86,5 +86,22 @@ try {
  assert.equal(s[0].months.length,1);assert.equal(s[0].months[0].debt,15);
  const s2=monthlySummary({orders:[{id:'o',customer:'X',items:[]}],shipments:[],invoices:[],receipts:[{orderId:null,customer:' x ',amount:30,date:'2025-03-01'}],openings:[{customer:'x',kind:'advance',amount:10,date:'2025-01-01'}],from:'2025-01',to:'2025-03'});
  assert.equal(s2.length,1);assert.equal(s2[0].months[0].opening,-10);assert.equal(s2[0].months.at(-1).debt,-40,'avans 10 + to‘lov 30');
+ // kunlik hisobotdagi eski (PDFsiz) jo'natmaga keyin накладная biriktirish
+ await one("INSERT INTO days(factory_id,date,shipments) VALUES($1,'2025-06-03',$2) RETURNING date",[f.id,JSON.stringify([{productId:p2.id,qty:1,orderId:order.id,customer:'Eski mijoz',vehicle:'40 F 485 PB'},{productId:p2.id,qty:1,orderId:order.id,customer:'Eski mijoz',vehicle:'40 Z 783 NB'}])]);
+ let dh=(await call('/orders/'+order.id+'/products/'+p2.id+'/shipments')).body.shipments;const dl=dh.find(x=>x.vehicle==='40 Z 783 NB');assert.equal(dl.index,1);assert.equal(dl.dispatchId,null);
+ const DP='/finance/archive/orders/'+order.id+'/day-shipments/pdf',dbody={productId:p2.id,date:'2025-06-03',index:1,dispatchNo:'N-77',name:'N77.pdf',contentBase64:pdf};
+ assert.equal((await call(DP,'POST',dbody,users.pto)).status,403);
+ assert.equal((await call(DP,'POST',{...dbody,index:5})).status,409);
+ assert.equal((await call(DP,'POST',{...dbody,productId:p1.id})).status,409);
+ assert.equal((await call(DP,'POST',{...dbody,contentBase64:'aGVsbG8='})).status,400);
+ const att=await call(DP,'POST',dbody,users.buxgalter);assert.equal(att.status,200,JSON.stringify(att.body));
+ assert.equal((await call(DP,'POST',dbody)).status,409,'ikkinchi marta yo‘q');
+ dh=(await call('/orders/'+order.id+'/products/'+p2.id+'/shipments')).body.shipments;
+ assert.equal(dh.find(x=>x.vehicle==='40 Z 783 NB').dispatchNo,'N-77');assert.equal(dh.find(x=>x.vehicle==='40 F 485 PB').dispatchId,null);
+ assert.equal((await call('/dispatch-documents/'+att.body.dispatchId+'/pdf')).body,Buffer.from(pdf,'base64').toString());
+ assert.ok((await one('SELECT content_base64 FROM dispatch_documents WHERE id=$1',[att.body.dispatchId])).contentBase64.startsWith('disk:'),'fayl diskda');
+ // hisobotni qayta saqlash biriktirilgan накладнаяni buzmaydi
+ const dday=(await call('/days/2025-06-03')).body;const resave=await call('/days/2025-06-03','PUT',{shipments:dday.shipments,baseVersion:dday.version});assert.equal(resave.status,200,JSON.stringify(resave.body));
+ assert.equal(resave.body.shipments[1].dispatchId,att.body.dispatchId);
  console.log('PASS: eski jo‘natmalar, PDF накладная, buyurtma soni, faktura bog‘liqligi, oy bo‘yicha hisob-kitob, boshlang‘ich qoldiq, oy qulfi');
 } finally {if(server)await new Promise(r=>server.close(r));await getPool().end();await management.query('DROP SCHEMA '+schema+' CASCADE');await management.end();}

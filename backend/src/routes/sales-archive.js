@@ -1,6 +1,7 @@
 // Eski (tizimdan oldingi) buyurtma jo'natmalari va oy bo'yicha hisob-kitob.
 // /api/finance/archive ostida ulanadi — faqat admin, rahbar va buxgalter (finance.js tekshiradi).
 // Eski jo'natma ombor qoldig'iga va kunlik hisobotga ta'sir qilmaydi, faqat buyurtmaning «jo'natildi» soniga qo'shiladi.
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { one, rows, tx } from '../db.js';
 import { isId, validDate, ValidationError, ConflictError } from '../valid.js';
@@ -88,6 +89,43 @@ r.post('/legacy-shipments/:id/pdf', async (req, res) => {
   });
   await audit(req, { action: 'update', entity: 'legacy_shipment', entityId: result.doc.id, label: label(result.o, result.doc) + ' · PDF', after: result.doc });
   res.json(result.doc);
+});
+
+// Kunlik hisobotdagi (накладная yuklash bo'limi bo'lmagan paytda kiritilgan) jo'natmaga keyinroq накладная PDF biriktirish.
+// Faqat hujjat qo'shiladi: miqdor, sana, mashina o'zgarmaydi, shuning uchun yopilgan oyga ham ruxsat.
+r.post('/orders/:id/day-shipments/pdf', async (req, res) => {
+  const b = req.body || {};
+  const idx = Number(b.index);
+  if (!validDate(b.date) || !Number.isInteger(idx) || idx < 0) throw new ValidationError('Jo‘natish topilmadi');
+  const productId = String(b.productId || '').toLowerCase();
+  if (!isId(productId)) throw new ValidationError('Mahsulot topilmadi');
+  const pdf = pdfContent(b.contentBase64);
+  const result = await tx(async (c) => {
+    await financeLock(c, req.factoryId);
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['day:' + req.factoryId + ':' + b.date]);
+    const o = await scopedOrder(c, req.factoryId, req.params.id);
+    const day = await one('SELECT shipments FROM days WHERE factory_id=$1 AND date=$2 FOR UPDATE', [req.factoryId, b.date], c);
+    const shipments = Array.isArray(day?.shipments) ? day.shipments : [];
+    const line = shipments[idx];
+    if (!line || String(line.orderId || '').toLowerCase() !== o.id || String(line.productId || '').toLowerCase() !== productId)
+      throw new ConflictError('Jo‘natish topilmadi yoki o‘zgargan. Oynani qayta oching');
+    if (line.dispatchId) {
+      const has = await one('SELECT 1 AS x FROM dispatch_documents WHERE factory_id=$1 AND id=$2', [req.factoryId, line.dispatchId], c);
+      if (has) throw new ConflictError('Bu jo‘natmaga накладная allaqachon biriktirilgan');
+    }
+    const id = crypto.randomUUID();
+    const no = text(b.dispatchNo, 80) || text(line.dispatchNo, 80);
+    const linked = { ...line, dispatchId: id, dispatchNo: no };
+    await c.query(
+      'INSERT INTO dispatch_documents(id,factory_id,number,date,receiver,vehicle,name,content_base64,size_bytes,payload,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+      [id, req.factoryId, no, b.date, text(line.customer || o.customer, 160), text(line.vehicle, 40), text(b.name, 160) || 'Nakladnaya.pdf', await saveBase64(b.contentBase64), pdf.length, JSON.stringify({ shipments: [linked], attachedLater: true }), actor(req)]
+    );
+    shipments[idx] = linked;
+    await c.query('UPDATE days SET shipments=$3,version=version+1,updated_at=now() WHERE factory_id=$1 AND date=$2', [req.factoryId, b.date, JSON.stringify(shipments)]);
+    return { o, id, no, before: line, after: linked };
+  });
+  await audit(req, { action: 'update', entity: 'day', entityId: b.date, label: `№${result.o.no} ${result.o.customer} · jo‘natma ${b.date} · накладная PDF biriktirildi${result.no ? ' (' + result.no + ')' : ''}`, before: result.before, after: result.after });
+  res.json({ dispatchId: result.id, dispatchNo: result.no });
 });
 
 r.get('/legacy-shipments/:id/pdf', async (req, res) => {
