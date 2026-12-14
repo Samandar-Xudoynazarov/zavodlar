@@ -1,7 +1,8 @@
 // NEXT_PUBLIC_API_URL="/" — API sayt bilan bir domenda (zavodlar.uz/api), Next.js uni backendga uzatadi
 // (app/api/[...path]/route.js). Shunda hostingning bot-tekshiruvi (Imunify360) API so'rovlarini to'smaydi.
 const RAW_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
-const BASE = RAW_BASE.trim() === "/" ? "" : RAW_BASE.replace(/\/+$/, "");
+// Git Bash (Windows) "/" ni "C:/Program Files/Git/" ga aylantirib yuborishi mumkin — bunday qiymat ham "/" deb olinadi
+const BASE = RAW_BASE.trim() === "/" || /^[A-Za-z]:[\\/]/.test(RAW_BASE.trim()) ? "" : RAW_BASE.replace(/\/+$/, "");
 /** Backend manzili + yo'l: apiUrl("/hr/...") -> ".../api/hr/..." */
 export const apiUrl = (path) => `${BASE}/api${path}`;
 const KEY = "pto.token";

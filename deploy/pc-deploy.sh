@@ -44,7 +44,10 @@ git push origin main
 say "Frontend build"
 rm -f "$ROOT/frontend-next.tgz"
 cd "$ROOT/frontend"
+# Git Bash "/" kabi qiymatni Windows yo'liga (C:/Program Files/Git/) aylantirmasin
+export MSYS2_ENV_CONV_EXCL='NEXT_PUBLIC_API_URL' MSYS_NO_PATHCONV=1
 NEXT_PUBLIC_API_URL="$API_URL" npm run build || die "Build xato bilan tugadi — xatoni menga yuboring"
+! grep -rqs "Program Files/Git" .next/static || die "Build ichida noto'g'ri API manzili (Program Files/Git) — menga yozing"
 else
   cd "$ROOT/frontend"; rm -f "$ROOT/frontend-next.tgz"
   echo "Faqat arxiv: oxirgi build ishlatiladi."
