@@ -42,6 +42,7 @@ import FinanceClose from "@/components/FinanceClose";
 import PriceHistory from "@/components/PriceHistory";
 import FinanceProfit from "@/components/FinanceProfit";
 import FinanceCash from "@/components/FinanceCash";
+import LogisticsTab from "@/components/LogisticsTab";
 import QualityTab from "@/components/QualityTab";
 import DirectorHome from "@/components/DirectorHome";
 import ObserverCenter from "@/components/ObserverCenter";
@@ -93,17 +94,18 @@ TABS.push(["finance-home","Umumiy holat","Qarzlar, diqqat talab qiladigan hujjat
 TABS.push(["pl","Foyda va zarar","Oy bo‘yicha tushum, xarajatlar va sof foyda",financeRoles],
   ["finance-cash","Kassa va bank","Naqd pul va bank hisobi: kirim, chiqim va qoldiq",financeRoles],
   ["lab","Sifat nazorati","Beton namunalarini sinash: 7 va 28 kunlik natija"]);
+TABS.push(["logistics","Logistika","Shartnoma bo‘yicha jo‘natmalar, накладная va yo‘l haqi; Excel import va yuklab olish",financeRoles]);
 TABS.push(["glossary","Lug‘at","Nomlar va tayyor iboralarning o‘zbekcha va ruscha tarjimasi",["admin","rahbar","pto"]]);
 // Bosh sahifa: direktor uchun — o'z zavodi (pul bilan), kuzatuvchi uchun — barcha zavodlar (faqat miqdorlar)
 TABS.unshift(["home", "Bosh sahifa", "Bugungi holat, signallar va tasdiqlar"]);
-const financeIcons = {"home":"grid","glossary":"cat","pl":"dash","finance-cash":"swap","lab":"inv","finance-home":"grid","finance-customers":"boss","finance-settlements":"sup","finance-payroll":"hr","finance-orders":"ord","finance-materials":"acct","finance-close":"day"};
+const financeIcons = {"home":"grid","glossary":"cat","pl":"dash","finance-cash":"swap","lab":"inv","finance-home":"grid","finance-customers":"boss","finance-settlements":"sup","finance-payroll":"hr","finance-orders":"ord","finance-materials":"acct","finance-close":"day","logistics":"veh"};
 const NAV_GROUPS = [
   { id: "overview", label: "Ish stoli", keys: ["home", "all", "dash", "pl", "month"] },
   { id: "production", label: "Ishlab chiqarish", keys: ["day", "fg", "lab", "cat"] },
   { id: "warehouse", label: "Ombor", keys: ["wh", "moves", "inv", "sup", "stock", "mat"] },
   { id:'finance',label:'Moliya',keys:['finance-home','finance-customers','finance-settlements','finance-cash','finance-payroll','acct','finance-close','finance-prices','finance-orders','finance-materials','hr-payroll','hr-payments'] },
   { id: "personnel", label: "Kadrlar bo‘limi", keys: ["hr-overview", "hr", "hr-time", "hr-archive", "hr-leaves", "hr-shifts", "hr-orders", "hr-documents", "hr-equipment", "hr-staff", "hr-reminders", "hr-reports"] },
-  { id: "orders", label: "Buyurtmalar", keys: ["ord", "plan", "cost"] },
+  { id: "orders", label: "Buyurtmalar", keys: ["ord", "plan", "cost", "logistics"] },
   { id: "management", label: "Boshqaruv", keys: ["veh", "targets", "glossary", "admin"] },
 ];
 // Moliya menyusi 6 bo'lim: qolganlari bo'lim ichida yorliq bo'lib ochiladi (menyuda ko'rinmaydi)
@@ -574,6 +576,7 @@ function App() {
               {active === "wh" && <WarehouseTab data={data} notify={notify} version={version} openMove={setMove} reloadMaterials={reloadMaterials} />}
               {active === "moves" && <MovesTab data={data} notify={notify} version={version} onChanged={bump} />}
               {active === "stock" && <StockTab data={data} notify={notify} reloadSettings={reloadSettings} version={version} />}
+              {active === "logistics" && <LogisticsTab notify={notify} />}
               {active === "ord" && <OrdersTab data={data} openForm={openForm} notify={notify} reload={reloadOrders} />}
               {active === "dash" && <DashTab data={data} notify={notify} />}
               {active === "home" && (isNoMoney(user) ? (
