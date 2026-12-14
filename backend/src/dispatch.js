@@ -1,5 +1,6 @@
 import { one, rows } from './db.js';
 import { isId, validDate, ValidationError, ConflictError } from './valid.js';
+import { readContent, saveBase64, sameContent } from './file-store.js';
 export const FINANCE_ROLES=['admin','rahbar','buxgalter'];
 export const actor=req=>({id:req.user.id,name:req.user.name||req.user.username});
 export function pdfContent(value) {
@@ -8,8 +9,9 @@ export function pdfContent(value) {
  if(!b.length||b.length>8388608||b.subarray(0,5).toString()!=='%PDF-')throw new ValidationError('Faqat PDF fayl qabul qilinadi (8 MB gacha)');
  return b;
 }
-export function sendPdf(res,file) {
- res.set({'Content-Type':'application/pdf','Content-Disposition':`inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).send(Buffer.from(file.contentBase64,'base64'));
+export async function sendPdf(res,file) {
+ const body=await readContent(file.contentBase64);
+ res.set({'Content-Type':'application/pdf','Content-Disposition':`inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).send(body);
 }
 export async function archiveDispatch(c,req,date,shipments,input) {
  if(input) {
@@ -20,9 +22,9 @@ export async function archiveDispatch(c,req,date,shipments,input) {
   if(!linked.length)throw new ValidationError('Накладная jo‘natish bilan bog‘lanmagan');
   const existing=await one('SELECT * FROM dispatch_documents WHERE id=$1',[input.id],c);
   if(existing) {
-   if(existing.factoryId!==req.factoryId||existing.contentBase64!==input.contentBase64)throw new ConflictError('Накладная allaqachon boshqa holatda saqlangan');
+   if(existing.factoryId!==req.factoryId||!sameContent(existing.contentBase64,input.contentBase64))throw new ConflictError('Накладная allaqachon boshqa holatda saqlangan');
   } else {
-   await c.query('INSERT INTO dispatch_documents(id,factory_id,number,date,receiver,vehicle,name,content_base64,size_bytes,payload,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[input.id,req.factoryId,String(input.number).trim().slice(0,80),date,String(input.receiver||'').slice(0,160),String(input.vehicle||'').slice(0,40),String(input.name||'Nakladnaya.pdf').slice(0,160),input.contentBase64,b.length,JSON.stringify({shipments:linked}),actor(req)]);
+   await c.query('INSERT INTO dispatch_documents(id,factory_id,number,date,receiver,vehicle,name,content_base64,size_bytes,payload,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[input.id,req.factoryId,String(input.number).trim().slice(0,80),date,String(input.receiver||'').slice(0,160),String(input.vehicle||'').slice(0,40),String(input.name||'Nakladnaya.pdf').slice(0,160),await saveBase64(input.contentBase64),b.length,JSON.stringify({shipments:linked}),actor(req)]);
   }
  }
  const ids=[...new Set(shipments.map(s=>s.dispatchId).filter(Boolean))];

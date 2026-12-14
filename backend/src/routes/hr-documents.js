@@ -5,6 +5,7 @@ import { PERSONNEL_ROLES } from '../personnel.js';
 import { isId,validDate,ValidationError,ConflictError } from '../valid.js';
 import { text,HR_ROLES } from '../payroll.js';
 import { EMPLOYEE_ORDER } from '../hr-departments.js';
+import { readContent, saveBuffer } from '../file-store.js';
 const r=Router();
 r.use('/personnel-documents',(req,res,next)=>req.method==='GET'||req.method==='HEAD'||PERSONNEL_ROLES.includes(req.user.role)?next():res.status(403).json({error:"Sizda bu amal uchun ruxsat yo'q"}));
 const actor=req=>({id:req.user.id,name:req.user.name||req.user.username});
@@ -28,13 +29,13 @@ r.post('/personnel-documents/company-files',raw({type:'application/octet-stream'
  const b=req.body,name=text(req.query.name,160),title=text(req.query.title,200),category=String(req.query.category||''),date=String(req.query.date||''),mime=String(req.query.mime||'');
  const valid=Buffer.isBuffer(b)&&b.length>0&&b.length<=3145728&&((mime==='application/pdf'&&b.subarray(0,5).toString()==='%PDF-')||(mime==='image/jpeg'&&b[0]===255&&b[1]===216&&b[2]===255)||(mime==='image/png'&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))));
  if(!valid||!title||!name||!['policy','job','application','certificate','order','other'].includes(category)||(date&&!validDate(date)))throw new ValidationError('Nomi, turini va PDF / JPG / PNG faylni tekshiring (3 MB gacha)');
- const file=await one('INSERT INTO hr_company_files(factory_id,category,title,date,name,mime,size_bytes,content_base64,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,category,title,date,name,mime,size_bytes,uploaded_at',[req.factoryId,category,title,date,name,mime,b.length,b.toString('base64'),actor(req)],c);
+ const file=await one('INSERT INTO hr_company_files(factory_id,category,title,date,name,mime,size_bytes,content_base64,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,category,title,date,name,mime,size_bytes,uploaded_at',[req.factoryId,category,title,date,name,mime,b.length,await saveBuffer(b),actor(req)],c);
  await event(c,req,'personnel.company.upload',file.id,{title,name});return file;
 }));
 r.get('/personnel-documents/company-files/:id',async(req,res)=>{
  if(!isId(req.params.id))throw new ValidationError('Fayl topilmadi');
  const file=await one('SELECT * FROM hr_company_files WHERE factory_id=$1 AND id=$2 AND ($3 OR category IN ($4,$5))',[req.factoryId,req.params.id,PERSONNEL_ROLES.includes(req.user.role),'policy','job']);if(!file)throw new ValidationError('Fayl topilmadi');
- res.set({'Content-Type':file.mime,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}).send(Buffer.from(file.contentBase64,'base64'));
+ res.set({'Content-Type':file.mime,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}).send(await readContent(file.contentBase64));
 });
 r.delete('/personnel-documents/company-files/:id',write(async(c,req)=>{
  if(!isId(req.params.id))throw new ValidationError('Fayl topilmadi');
@@ -53,13 +54,13 @@ r.post('/personnel-documents/timesheets',timesheetEditor,raw({type:'application/
  const b=req.body,month=String(req.query.month||''),name=text(req.query.name,160)||`Tabel_${month}.pdf`,title=text(req.query.title,200);
  if(!archiveMonth(month))throw new ValidationError('Tabel oyini to‘g‘ri tanlang (kelajakdagi oy bo‘lmaydi)');
  if(!Buffer.isBuffer(b)||!b.length||b.length>3145728||b.subarray(0,5).toString()!=='%PDF-')throw new ValidationError('Faqat PDF fayl yuklang (3 MB gacha)');
- const file=await one('INSERT INTO hr_timesheet_files(factory_id,month,title,name,size_bytes,content_base64,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,month,title,name,size_bytes,uploaded_by,uploaded_at',[req.factoryId,month,title,name,b.length,b.toString('base64'),actor(req)],c);
+ const file=await one('INSERT INTO hr_timesheet_files(factory_id,month,title,name,size_bytes,content_base64,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,month,title,name,size_bytes,uploaded_by,uploaded_at',[req.factoryId,month,title,name,b.length,await saveBuffer(b),actor(req)],c);
  await event(c,req,'personnel.timesheet.upload',file.id,{month,title,name});return file;
 }));
 r.get('/personnel-documents/timesheets/:id',timesheetReader,async(req,res)=>{
  if(!isId(req.params.id))throw new ValidationError('Fayl topilmadi');
  const file=await one('SELECT name,content_base64 FROM hr_timesheet_files WHERE factory_id=$1 AND id=$2',[req.factoryId,req.params.id]);if(!file)throw new ValidationError('Fayl topilmadi');
- res.set({'Content-Type':'application/pdf','Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}).send(Buffer.from(file.contentBase64,'base64'));
+ res.set({'Content-Type':'application/pdf','Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}).send(await readContent(file.contentBase64));
 });
 r.delete('/personnel-documents/timesheets/:id',timesheetEditor,write(async(c,req)=>{
  if(!isId(req.params.id))throw new ValidationError('Fayl topilmadi');

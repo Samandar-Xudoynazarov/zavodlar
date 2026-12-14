@@ -342,7 +342,7 @@ r.get('/orders/:id/products/:productId/shipments', async(req,res)=>{
 r.get('/dispatch-documents/:id/pdf',async(req,res)=>{
  if(!isId(req.params.id))return notFound(res);
  const doc=await one('SELECT * FROM dispatch_documents WHERE factory_id=$1 AND id=$2',[req.factoryId,req.params.id]);
- if(!doc)return notFound(res);sendPdf(res,doc);
+ if(!doc)return notFound(res);await sendPdf(res,doc);
 });
 r.post("/orders", async (req, res) => {
   const data = clean(SPEC.order, orderBody(req.body));

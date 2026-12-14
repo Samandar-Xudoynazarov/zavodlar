@@ -3,6 +3,7 @@ import { ensureDepartment } from '../hr-departments.js';
 import { Router,raw } from 'express';
 import { one,rows,tx } from '../db.js';
 import { isId,validDate,ValidationError,ConflictError } from '../valid.js';
+import { readContent, saveBuffer, saveSignedPdf } from '../file-store.js';
 import { text,number,today,monthEnd,cleanDays } from '../payroll.js';
 import { PERSONNEL_ROLES,DOCUMENT_APPROVERS,TERMINATION_ROLES,DOSSIER_SLOTS,employeeSnapshot,LABOUR_SOURCE,LABOUR_CHECKED } from '../personnel.js';
 const r=Router(),actor=req=>({id:req.user.id,name:req.user.name||req.user.username});
@@ -70,10 +71,10 @@ r.post('/personnel/:id/documents',(req,res,next)=>req.body?.kind==='termination'
  if(kind==='transfer'){
   if(!terms.position||!terms.agreementNumber||!validDate(terms.agreementDate)||!terms.evidence)throw new ValidationError('Yangi lavozim, qo‘shimcha kelishuv va xodim roziligini kiriting');
   const agreementPdf=signedPdf(b.agreementPdf);
-  const addendum=await one("INSERT INTO hr_employment_docs(factory_id,employee_id,kind,number,date,effective_date,payload,created_by) VALUES($1,$2,'addendum',$3,$4,$5,$6,$7) RETURNING *",[req.factoryId,e.id,terms.agreementNumber,terms.agreementDate,effective,JSON.stringify(payload(e,em,terms)),actor(req)],c);await c.query('UPDATE hr_employment_docs SET signed_pdf=$2 WHERE id=$1',[addendum.id,JSON.stringify(agreementPdf)]);relatedId=addendum.id;
+  const addendum=await one("INSERT INTO hr_employment_docs(factory_id,employee_id,kind,number,date,effective_date,payload,created_by) VALUES($1,$2,'addendum',$3,$4,$5,$6,$7) RETURNING *",[req.factoryId,e.id,terms.agreementNumber,terms.agreementDate,effective,JSON.stringify(payload(e,em,terms)),actor(req)],c);await c.query('UPDATE hr_employment_docs SET signed_pdf=$2 WHERE id=$1',[addendum.id,JSON.stringify(await saveSignedPdf(agreementPdf))]);relatedId=addendum.id;
  }
  const doc=await one('INSERT INTO hr_employment_docs(factory_id,employee_id,kind,number,date,effective_date,related_id,payload,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',[req.factoryId,e.id,kind,text(b.number,60),d,effective,relatedId,JSON.stringify(payload(e,em,terms)),actor(req)],c);
- await c.query('UPDATE hr_employment_docs SET signed_pdf=$2 WHERE id=$1',[doc.id,pdf?JSON.stringify(pdf):null]);doc.signedPdf=pdf;
+ await c.query('UPDATE hr_employment_docs SET signed_pdf=$2 WHERE id=$1',[doc.id,pdf?JSON.stringify(await saveSignedPdf(pdf)):null]);doc.signedPdf=pdf;
  await event(c,req,'personnel.document.create',e.id,{id:doc.id,kind,number:doc.number});return doc;
 }));
 async function document(c,req){
@@ -83,7 +84,7 @@ async function document(c,req){
 r.get('/personnel/:id/documents/:docId/signed-pdf',async(req,res)=>{
  await employee(null,req);const doc=await document(null,req),pdf=doc.signedPdf;
  if(!pdf)return res.status(404).json({error:'Imzolangan PDF saqlanmagan'});
- res.set({'Content-Type':'application/pdf','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(pdf.name),'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}).send(Buffer.from(pdf.contentBase64,'base64'));
+ res.set({'Content-Type':'application/pdf','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(pdf.name),'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}).send(await readContent(pdf.contentBase64));
 });
 r.get('/personnel/:id/documents/:docId',async(req,res)=>{
  await employee(null,req);res.json(safeDocument(await document(null,req)));
@@ -95,7 +96,7 @@ r.put('/personnel/:id/documents/:docId',write(async(c,req)=>{
  const pdf=signedPdf(b.signedPdf,changed?null:old.signedPdf,!!text(b.number,60));
  const em=employerProfile((await employer(c,req)).profile),terms=cleanTerms(b.terms),d=date(b.date,'Hujjat'),effective=date(b.effectiveDate||terms.startDate||d,'Amal qilish');
  const doc=await one('UPDATE hr_employment_docs SET number=$4,date=$5,effective_date=$6,payload=$7,version=version+1 WHERE factory_id=$1 AND employee_id=$2 AND id=$3 RETURNING *',[req.factoryId,e.id,old.id,text(b.number,60),d,effective,JSON.stringify(payload(e,em,terms))],c);
- await c.query('UPDATE hr_employment_docs SET signed_pdf=$2 WHERE id=$1',[doc.id,pdf?JSON.stringify(pdf):null]);doc.signedPdf=pdf;
+ await c.query('UPDATE hr_employment_docs SET signed_pdf=$2 WHERE id=$1',[doc.id,pdf?JSON.stringify(await saveSignedPdf(pdf)):null]);doc.signedPdf=pdf;
  await event(c,req,'personnel.document.edit',e.id,{id:doc.id,kind:doc.kind});return doc;
 }));
 function required(v,label){if(!v)throw new ValidationError(`${label}: to‘ldiring`);}
@@ -163,13 +164,13 @@ r.post('/personnel/:id/files',raw({type:'application/octet-stream',limit:'3mb'})
  const e=await employee(c,req),b=req.body,slot=String(req.query.slot||''),name=text(req.query.name,160),mime=String(req.query.mime||'');
  const matches=Buffer.isBuffer(b)&&b.length>0&&b.length<=3145728&&((mime==='application/pdf'&&b.subarray(0,5).toString()==='%PDF-')||(mime==='image/jpeg'&&b[0]===255&&b[1]===216&&b[2]===255)||(mime==='image/png'&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))));
  if(!DOSSIER_SLOTS.includes(slot)||!name||!matches)throw new ValidationError('PDF, JPG yoki PNG fayl tanlang (3 MB gacha)');
- const doc=await one('INSERT INTO hr_employee_files(factory_id,employee_id,slot,name,mime,size_bytes,content_base64,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,slot,name,mime,size_bytes,uploaded_at',[req.factoryId,e.id,slot,name,mime,b.length,b.toString('base64'),actor(req)],c);
+ const doc=await one('INSERT INTO hr_employee_files(factory_id,employee_id,slot,name,mime,size_bytes,content_base64,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,slot,name,mime,size_bytes,uploaded_at',[req.factoryId,e.id,slot,name,mime,b.length,await saveBuffer(b),actor(req)],c);
  await event(c,req,'personnel.file.upload',e.id,{id:doc.id,slot,name});return doc;
 }));
 r.get('/personnel/:id/files/:fileId',async(req,res)=>{
  await employee(null,req);if(!isId(req.params.fileId))throw new ValidationError('Fayl topilmadi');
  const doc=await one('SELECT * FROM hr_employee_files WHERE factory_id=$1 AND employee_id=$2 AND id=$3',[req.factoryId,req.params.id,req.params.fileId]);if(!doc)throw new ValidationError('Fayl topilmadi');
- res.set({'Content-Type':doc.mime,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(doc.name)}`,'X-Content-Type-Options':'nosniff'}).send(Buffer.from(doc.contentBase64,'base64'));
+ res.set({'Content-Type':doc.mime,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(doc.name)}`,'X-Content-Type-Options':'nosniff'}).send(await readContent(doc.contentBase64));
 });
 r.delete('/personnel/:id/files/:fileId',write(async(c,req)=>{
  const e=await employee(c,req);if(!isId(req.params.fileId))throw new ValidationError('Fayl topilmadi');

@@ -3,6 +3,7 @@ import { one, rows, tx, q } from "../db.js";
 import { canonicalCustomer, customerKey } from "../customer-name.js";
 import { isId, validDate, ValidationError, ConflictError, clean, SPEC, insertSql } from "../valid.js";
 import { pdfContent, sendPdf } from "../dispatch.js";
+import { saveBase64 } from "../file-store.js";
 import { money, number, text } from "../payroll.js";
 import { nextNo } from "../common.js";
 import { audit } from "../audit.js";
@@ -20,7 +21,7 @@ r.get("/:id/pdf", async (req, res) => {
       req.params.id,
     ]));
   if (!doc) return res.status(404).json({ error: "Shartnoma topilmadi" });
-  sendPdf(res, doc);
+  await sendPdf(res, doc);
 });
 r.post("/", async (req, res) => {
   const b = req.body || {},
@@ -167,7 +168,7 @@ r.post("/", async (req, res) => {
         JSON.stringify(items),
         original,
         text(b.name, 160) || "Shartnoma.pdf",
-        b.contentBase64,
+        await saveBase64(b.contentBase64),
       ],
       c,
     );

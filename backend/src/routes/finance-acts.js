@@ -6,6 +6,7 @@ import { one, rows, tx } from "../db.js";
 import { isId, validDate, ValidationError, ConflictError } from "../valid.js";
 import { text, today } from "../payroll.js";
 import { pdfContent, sendPdf, actor } from "../dispatch.js";
+import { saveBase64 } from "../file-store.js";
 import { getSettings } from "../common.js";
 import { audit } from "../audit.js";
 import { customerLedger, customerStatement, customerKey } from "../finance-customers.js";
@@ -69,7 +70,7 @@ r.get("/", async (req, res) => {
 r.get("/:id/pdf", async (req, res) => {
   const doc = isId(req.params.id) && (await one("SELECT name,content_base64 FROM finance_reconciliation_acts WHERE factory_id=$1 AND id=$2", [req.factoryId, req.params.id]));
   if (!doc) return res.status(404).json({ error: "Akt sverka topilmadi" });
-  sendPdf(res, doc);
+  await sendPdf(res, doc);
 });
 
 /** Tasdiqlangandan keyin saqlash: PDF + o'qilgan raqamlar + dastur bilan farqlar */
@@ -89,7 +90,7 @@ r.post("/", async (req, res) => {
   const doc = await one(
     `INSERT INTO finance_reconciliation_acts(factory_id,request_id,party,counterparty,period_from,period_to,parsed,comparison,matched,note,name,content_base64,size_bytes,created_by)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT (factory_id,request_id) DO NOTHING RETURNING ${cols}`,
-    [f, b.requestId, party, counterparty, act.from, act.to, JSON.stringify(act), JSON.stringify({ ...comparison, statement: { initial: statement.initial, debit: statement.debit, credit: statement.credit, closing: statement.closing } }), comparison.ok, text(b.note, 500), text(b.name, 160) || "Akt_sverka.pdf", b.contentBase64, pdf.length, JSON.stringify(actor(req))],
+    [f, b.requestId, party, counterparty, act.from, act.to, JSON.stringify(act), JSON.stringify({ ...comparison, statement: { initial: statement.initial, debit: statement.debit, credit: statement.credit, closing: statement.closing } }), comparison.ok, text(b.note, 500), text(b.name, 160) || "Akt_sverka.pdf", await saveBase64(b.contentBase64), pdf.length, JSON.stringify(actor(req))],
   );
   if (!doc) return res.json(await one("SELECT " + cols + " FROM finance_reconciliation_acts WHERE factory_id=$1 AND request_id=$2", [f, b.requestId]));
   await audit(req, { action: "create", entity: "reconciliationAct", entityId: doc.id, label: counterparty + " · " + act.from + "–" + act.to });

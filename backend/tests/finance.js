@@ -67,7 +67,7 @@ try {
  try {
   const file=path.join(dir,'backup.json');await fs.writeFile(file,JSON.stringify(backup.body));
   await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../scripts/restore.js',import.meta.url)),file,'--yes'],{cwd:dir,env:{...process.env,DATABASE_URL:url.toString()},windowsHide:true,timeout:60000});
-  assert.equal((await one('SELECT content_base64 FROM dispatch_documents WHERE id=$1',[id])).contentBase64,pdf);
+  {const fsx=await import('../src/file-store.js'),v=(await one('SELECT content_base64 FROM dispatch_documents WHERE id=$1',[id])).contentBase64;assert.ok(fsx.isRef(v),'PDF diskda saqlanishi kerak');assert.equal((await fsx.readContent(v)).toString('base64'),pdf);}
   assert.equal((await one('SELECT count(*) AS n FROM finance_invoices')).n,2);
   assert.equal((await one('SELECT items FROM finance_invoices WHERE id=$1',[inv.body.id])).items[0].qty,4);
   assert.equal((await one('SELECT invoice_id FROM finance_receipts WHERE id=$1',[receipt.body.id])).invoiceId,inv.body.id);

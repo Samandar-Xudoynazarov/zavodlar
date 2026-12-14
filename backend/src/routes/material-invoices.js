@@ -5,6 +5,7 @@ import { one, rows, tx } from '../db.js';
 import { isId, validDate, validMonth, ValidationError, ConflictError, insertSql } from '../valid.js';
 import { money, number, text } from '../payroll.js';
 import { pdfContent, sendPdf, actor, FINANCE_ROLES } from '../dispatch.js';
+import { saveBase64 } from '../file-store.js';
 import { todayTashkent, openingOf } from '../common.js';
 import { lockMaterial, minBalanceFrom } from './store.js';
 import { audit } from '../audit.js';
@@ -55,7 +56,7 @@ r.post('/',async(req,res)=>{
    }
    items.push({materialId:mat.id,name:mat.name,unit:mat.unit,qty,price,vatRate,net,vat,amount,movementId:move?.id||null});
   }
-  let size=0,content='';if(b.contentBase64){size=pdfContent(b.contentBase64).length;content=b.contentBase64;}
+  let size=0,content='';if(b.contentBase64){size=pdfContent(b.contentBase64).length;content=await saveBase64(b.contentBase64);}
   const saved=await one('INSERT INTO material_invoices(factory_id,request_id,type,number,date,counterparty,items,amount,note,name,content_base64,size_bytes,created_by,due_date,supplier_id,contract_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING '+cols,[f,b.requestId,b.type,no,b.date,party,JSON.stringify(items),money(items.reduce((s,i)=>s+i.amount,0)),text(b.note,1000),content?(text(b.name,160)||'Faktura.pdf'):'',content,size,actor(req),dueDate,supplier?.id||null,b.type==='in'&&b.contractId?b.contractId:null],c);
   for(const line of b.items){
     if(!line.receiptId)continue;
@@ -70,7 +71,7 @@ r.post('/',async(req,res)=>{
 r.get('/:id/pdf',async(req,res)=>{
  if(!isId(req.params.id))throw new ValidationError('Faktura topilmadi');
  const doc=await one('SELECT * FROM material_invoices WHERE factory_id=$1 AND id=$2',[req.factoryId,req.params.id]);
- if(!doc||!doc.sizeBytes)return res.status(404).json({error:'Faktura PDF saqlanmagan'});sendPdf(res,doc);
+ if(!doc||!doc.sizeBytes)return res.status(404).json({error:'Faktura PDF saqlanmagan'});await sendPdf(res,doc);
 });
 r.post('/:id/void',async(req,res)=>{
  if(!isId(req.params.id)||!text(req.body?.reason,500))throw new ValidationError('Bekor qilish sababini kiriting');

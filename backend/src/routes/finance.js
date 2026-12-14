@@ -3,6 +3,7 @@ import { one,rows,tx } from '../db.js';
 import { isId,validDate,ValidationError,ConflictError } from '../valid.js';
 import { money,number,text } from '../payroll.js';
 import { FINANCE_ROLES,pdfContent,sendPdf,actor } from '../dispatch.js';
+import { saveBase64 } from '../file-store.js';
 import { itemsOf,orderView } from '../orders.js';
 import { shippedByOrder } from './production.js';
 import { audit } from '../audit.js';
@@ -76,11 +77,11 @@ r.post('/orders/:id/invoices',mutate(async(c,req,o)=>{
  if(qty+used>line.shipped+.00001)throw new ValidationError('Faktura soni jo‘natilgan, hali faktura qilinmagan sondan oshmasin');
  items.push({productId:it.productId,qty,price,...vatLine(qty,price,vatRate,inclusive)});}
  const amount=money(items.reduce((s,i)=>s+i.amount,0)),net=money(items.reduce((s,i)=>s+i.net,0)),vat=money(amount-net);if(amount<=0)throw new ValidationError('Faktura summasi noldan katta bo‘lsin');
- const doc=await one('INSERT INTO finance_invoices(factory_id,order_id,request_id,number,date,items,amount,net,vat,due_date,note,name,content_base64,size_bytes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING '+invoiceCols,[req.factoryId,o.id,b.requestId,no,b.date,JSON.stringify(items),amount,net,vat,dueDate,text(b.note,1000),text(b.name,160)||'Faktura.pdf',b.contentBase64,pdf.length,actor(req)],c);return doc;
+ const doc=await one('INSERT INTO finance_invoices(factory_id,order_id,request_id,number,date,items,amount,net,vat,due_date,note,name,content_base64,size_bytes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING '+invoiceCols,[req.factoryId,o.id,b.requestId,no,b.date,JSON.stringify(items),amount,net,vat,dueDate,text(b.note,1000),text(b.name,160)||'Faktura.pdf',await saveBase64(b.contentBase64),pdf.length,actor(req)],c);return doc;
 }));
 r.get('/invoices/:id/pdf',async(req,res)=>{
  if(!isId(req.params.id))throw new ValidationError('Faktura topilmadi');
- const file=await one('SELECT * FROM finance_invoices WHERE factory_id=$1 AND id=$2',[req.factoryId,req.params.id]);if(!file)return res.status(404).json({error:'Faktura topilmadi'});sendPdf(res,file);
+ const file=await one('SELECT * FROM finance_invoices WHERE factory_id=$1 AND id=$2',[req.factoryId,req.params.id]);if(!file)return res.status(404).json({error:'Faktura topilmadi'});await sendPdf(res,file);
 });
 r.post('/orders/:id/receipts',mutate((c,req,o)=>createReceipt(c,req,req.body||{},o)));
 r.post('/orders/:id/receipts/:entryId/void',mutate((c,req,o)=>voidReceipt(c,req,req.params.entryId,req.body?.reason,o.id)));

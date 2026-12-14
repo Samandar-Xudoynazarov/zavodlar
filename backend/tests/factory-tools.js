@@ -72,6 +72,6 @@ try {
  const files=(await fs.readdir(folder)).filter(n=>n.endsWith('.enc'));assert.equal(files.length,1);const restored=decryptBackup(await fs.readFile(path.join(folder,files[0])),encryptionKey);assert.equal(restored.data.hr_employees.length,2);assert.equal(restored.data.hr_staff_positions.length,1);
  const jsonPath=path.join(folder,'restore.json');await fs.writeFile(jsonPath,JSON.stringify(restored));const script=(await import('node:url')).fileURLToPath(new URL('../scripts/restore.js',import.meta.url));await promisify(execFile)(process.execPath,[script,jsonPath,'--yes'],{cwd:folder,env:process.env,windowsHide:true});
  assert.equal((await ok('/hr/staff-positions'))[0].occupied,2);assert.equal((await ok('/factory-profile')).logo,logo);
- }finally{for(const file of await fs.readdir(folder))await fs.unlink(path.join(folder,file));await fs.rmdir(folder);}
+ }finally{await fs.rm(folder,{recursive:true,force:true});}
  console.log('PASS factory branding: role/factory isolation, valid images, immutable document payloads; Excel preview/atomic import/duplicates; staffing/rename; expiry privacy; encrypted backup round trip');
 }finally{if(server)await new Promise(resolve=>server.close(resolve));await getPool().end();await management.query('DROP SCHEMA '+schema+' CASCADE');await management.end();}

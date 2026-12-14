@@ -1,6 +1,7 @@
 import reconciliation from './routes/reconciliation.js';
 import {recordIncident} from './error-reporting.js';
 import {BACKUP_TABLES} from './backup-tables.js';
+import { MissingFileError, exportFiles } from './file-store.js';
 import factoryIdentity from './routes/factory-profile.js';
 import express from "express";
 import cors from "cors";
@@ -404,9 +405,12 @@ app.get("/api/backup", adminOnly, async (req, res) => {
   const now = new Date();
   const stamp = new Date(now.getTime() + 5 * 36e5).toISOString().slice(0, 16).replace(/[T:]/g, "-");
   const counts = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v.length]));
+  // Fayllar (PDF, rasm) serverda diskda turadi; zaxiraga faqat ?files=1 bo'lsa qo'shiladi
+  const withFiles = req.query.files === "1";
+  const extra = withFiles ? await exportFiles(data) : {};
   await audit(req, { action: "backup", entity: "backup", label: Object.entries(counts).map(([k, n]) => `${k}: ${n}`).join(", ").slice(0, 200), factoryId: fid });
-  res.setHeader("Content-Disposition", `attachment; filename="zavod-backup-${stamp}.json"`);
-  res.json({ app: "zavodlar", format: 2, db: "postgres", createdAt: now.toISOString(), createdBy: req.user.username, scope: fid || "all", counts, data });
+  res.setHeader("Content-Disposition", `attachment; filename="zavod-backup-${stamp}${withFiles ? "-fayllar" : ""}.json"`);
+  res.json({ app: "zavodlar", format: 2, db: "postgres", createdAt: now.toISOString(), createdBy: req.user.username, scope: fid || "all", counts, data, ...(withFiles ? { files: extra.files, missingFiles: extra.missing } : {}) });
 });
 
 /* ---------- bo'limlar ---------- */
@@ -425,6 +429,7 @@ app.use("/api", (_req, res) => res.status(404).json({ error: "Bunday API yo'li y
 app.use(async (err, req, res, _next) => {
   if (err instanceof ValidationError) return res.status(400).json({ error: err.message });
   if (err instanceof ConflictError) return res.status(409).json({ error: err.message, code: "conflict" });
+  if (err instanceof MissingFileError) return res.status(404).json({ error: err.message });
   if (err?.type === "entity.parse.failed") return res.status(400).json({ error: "JSON noto'g'ri" });
   if (err?.type === "entity.too.large") return res.status(413).json({ error: "Fayl yoki so‘rov hajmi ruxsat etilgan chegaradan oshdi" });
   // PostgreSQL xatolari

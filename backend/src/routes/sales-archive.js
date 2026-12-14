@@ -6,6 +6,7 @@ import { one, rows, tx } from '../db.js';
 import { isId, validDate, ValidationError, ConflictError } from '../valid.js';
 import { money, number, text, today } from '../payroll.js';
 import { pdfContent, sendPdf, actor } from '../dispatch.js';
+import { saveBase64 } from '../file-store.js';
 import { itemsOf, orderView } from '../orders.js';
 import { shippedByOrder } from './production.js';
 import { assertInvoiceCoverage, financeLock } from '../finance-integrity.js';
@@ -62,7 +63,7 @@ r.post('/orders/:id/legacy-shipments', async (req, res) => {
       `INSERT INTO legacy_shipments(factory_id,request_id,order_id,product_id,date,qty,dispatch_no,vehicle,receiver,note,name,content_base64,size_bytes,created_by)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING ${cols}`,
       [req.factoryId, b.requestId, o.id, productId, b.date, qty, text(b.dispatchNo, 80), text(b.vehicle, 40), text(b.receiver, 160), text(b.note, 1000),
-        pdf ? text(b.name, 160) || 'Nakladnaya.pdf' : '', pdf ? b.contentBase64 : '', pdf ? pdf.length : 0, actor(req)], c);
+        pdf ? text(b.name, 160) || 'Nakladnaya.pdf' : '', pdf ? await saveBase64(b.contentBase64) : '', pdf ? pdf.length : 0, actor(req)], c);
     return { o, doc };
   });
   if (!result.repeat) await audit(req, { action: 'create', entity: 'legacy_shipment', entityId: result.doc.id, label: label(result.o, result.doc), after: result.doc });
@@ -82,7 +83,7 @@ r.post('/legacy-shipments/:id/pdf', async (req, res) => {
     await assertOpen(c, req.factoryId, s.date);
     const no = text(b.dispatchNo, 80);
     const doc = await one(`UPDATE legacy_shipments SET name=$3,content_base64=$4,size_bytes=$5,dispatch_no=CASE WHEN $6<>'' THEN $6 ELSE dispatch_no END WHERE factory_id=$1 AND id=$2 RETURNING ${cols}`,
-      [req.factoryId, s.id, text(b.name, 160) || 'Nakladnaya.pdf', b.contentBase64, pdf.length, no], c);
+      [req.factoryId, s.id, text(b.name, 160) || 'Nakladnaya.pdf', await saveBase64(b.contentBase64), pdf.length, no], c);
     return { o: await scopedOrder(c, req.factoryId, s.orderId), doc };
   });
   await audit(req, { action: 'update', entity: 'legacy_shipment', entityId: result.doc.id, label: label(result.o, result.doc) + ' · PDF', after: result.doc });
@@ -93,7 +94,7 @@ r.get('/legacy-shipments/:id/pdf', async (req, res) => {
   if (!isId(req.params.id)) return res.status(404).json({ error: 'Накладная topilmadi' });
   const file = await one('SELECT name,content_base64 FROM legacy_shipments WHERE factory_id=$1 AND id=$2 AND size_bytes>0', [req.factoryId, req.params.id]);
   if (!file) return res.status(404).json({ error: 'Накладная topilmadi' });
-  sendPdf(res, file);
+  await sendPdf(res, file);
 });
 
 r.post('/legacy-shipments/:id/void', async (req, res) => {

@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import { migrate, getPool, tx } from "../src/db.js";
 import { BACKUP_TABLES } from "../src/app.js";
+import { collectRefs, hasFile, importFiles, rowToDisk, filesDir } from "../src/file-store.js";
 
 const args = process.argv.slice(2);
 const file = args.find((a) => a.endsWith(".json"));
@@ -56,6 +57,14 @@ if (!yes) {
 
 await migrate();
 const pool = getPool();
+// Fayllar (PDF, rasm) diskda saqlanadi: zaxirada fayllar bo'lsa — diskka yoziladi, havolalar tekshiriladi
+console.log(`Fayllar papkasi: ${filesDir()}`);
+if (backup.files) console.log(`Zaxiradagi fayllar diskka yozildi: ${await importFiles(backup.files)} ta`);
+{
+  let missing = 0;
+  for (const ref of collectRefs(D)) if (!(await hasFile(ref))) missing++;
+  if (missing) console.log(`DIQQAT: ${missing} ta fayl serverda yo'q (zaxira fayllarsiz olingan). Ma'lumot tiklanadi, lekin bu PDF/rasmlar ochilmaydi. Fayllar bilan olingan zaxiradan foydalaning yoki fayllar papkasini ham tiklang.`);
+}
 // 1) joriy holatni saqlab qo'yamiz
 const now = await tx(async (c) => {
   await c.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
@@ -111,21 +120,28 @@ try {
       if (t === 'hr_employees' && preserveEmployeeRows) continue;
       await c.query(`DELETE FROM ${t} WHERE factory_id = ANY($1::uuid[])`, [fids]);
     }
+    // Zaxira boshqa versiyadagi bazadan olingan bo'lsa (masalan, keyin olib tashlangan ustun), bu bazada yo'q ustunlar tashlab yuboriladi
+    const known = {}, skipped = new Set();
+    const columnsOf = async (t) => (known[t] ??= new Set((await c.query("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1", [t])).rows.map((r) => r.column_name)));
     for (const t of ORDER) {
+      const tableCols = await columnsOf(t);
       for (const src of D[t] || []) {
-        let row = src;
+        // eski zaxira: fayl bazada (base64) — tiklashda diskka ko'chiriladi
+        let row = await rowToDisk(t, src);
         // eski zaxiralar: buyurtmada bitta mahsulot (product_id, qty, price) yoki «lines» ustuni → items
         if (t === "orders" && !row.items) {
           const { product_id, qty, price, lines, ...rest } = row;
           const list = Array.isArray(lines) && lines.length ? lines : product_id ? [{ productId: product_id, qty: +qty || 0, price: +price || 0 }] : [];
           row = { ...rest, items: list.map((l) => ({ shippedBefore: 0, ...l })) };
         }
+        for (const k of Object.keys(row)) if (!tableCols.has(k)) { skipped.add(`${t}.${k}`); const { [k]: _drop, ...keep } = row; row = keep; }
         const cols = Object.keys(row);
         const vals = cols.map((k) => (JSONB.has(k) && row[k] !== null && !(t === 'hr_employees' && k === 'notes') ? JSON.stringify(row[k]) : row[k]));
         const upsert = t === "factories" || (t === 'hr_employees' && preserveEmployeeRows) ? ` ON CONFLICT (id) DO UPDATE SET ${cols.filter((k) => k !== "id").map((k) => `${k} = EXCLUDED.${k}`).join(", ")}` : "";
         await c.query(`INSERT INTO ${t} (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})${upsert}`, vals);
       }
     }
+    if (skipped.size) console.log(`Bu bazada yo'q ustunlar tashlab yuborildi: ${[...skipped].join(", ")}`);
   });
   console.log("✓ Tiklandi");
 } catch (err) {

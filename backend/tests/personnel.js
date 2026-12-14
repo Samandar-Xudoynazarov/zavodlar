@@ -76,13 +76,13 @@ try{
  assert.equal(publicFile.status,200);assert.deepEqual(Buffer.from(await publicFile.arrayBuffer()),bytes);
  assert.equal((await call('/hr/personnel-documents/company-files/'+company.id,'DELETE',{},users.buxgalter)).status,403);
  // Complete backup and restore retains linked documents and attachment bytes.
- const backup=await ok('/backup','GET',undefined,users.admin);assert.equal(backup.data.hr_employee_files.length,1);assert.equal(backup.data.hr_company_files.length,1);assert.equal(backup.data.hr_employment_docs.length,5);assert.equal(backup.data.hr_employment_docs.find(d=>d.id===termination.id).signed_pdf.contentBase64,signedPdf.contentBase64);
+ const backup=await ok('/backup','GET',undefined,users.admin);assert.equal(backup.data.hr_employee_files.length,1);assert.equal(backup.data.hr_company_files.length,1);assert.equal(backup.data.hr_employment_docs.length,5);assert.equal((await (await import('../src/file-store.js')).readContent(backup.data.hr_employment_docs.find(d=>d.id===termination.id).signed_pdf.contentBase64)).toString('base64'),signedPdf.contentBase64);{const full=await ok('/backup?files=1','GET',undefined,users.admin);assert.ok(Object.keys(full.files).length>0);assert.deepEqual(full.missingFiles,[]);}
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'personnel-restore-'));
  try{
   const fileName=path.join(folder,'backup.json');fs.writeFileSync(fileName,JSON.stringify(backup));await q('DELETE FROM hr_employee_files WHERE factory_id=$1',[f.id]);
   await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../scripts/restore.js',import.meta.url)),fileName,'--yes'],{cwd:folder,env:process.env,windowsHide:true});
-  assert.equal((await one('SELECT signed_pdf FROM hr_employment_docs WHERE id=$1',[termination.id])).signedPdf.contentBase64,signedPdf.contentBase64);
-  assert.equal((await ok(p)).files.length,1);assert.equal((await one('SELECT content_base64 FROM hr_employee_files WHERE id=$1',[file.body.id])).contentBase64,bytes.toString('base64'));
+  const fsx=await import('../src/file-store.js');{const v=(await one('SELECT signed_pdf FROM hr_employment_docs WHERE id=$1',[termination.id])).signedPdf.contentBase64;assert.ok(fsx.isRef(v));assert.equal((await fsx.readContent(v)).toString('base64'),signedPdf.contentBase64);}
+  assert.equal((await ok(p)).files.length,1);{const v=(await one('SELECT content_base64 FROM hr_employee_files WHERE id=$1',[file.body.id])).contentBase64;assert.ok(fsx.isRef(v));assert.equal((await fsx.readContent(v)).toString('base64'),bytes.toString('base64'));}
   const legacy={...backup,data:{...backup.data}};for(const table of ['hr_employers','hr_employment_docs','hr_employee_files','hr_records','hr_leave_allowances','hr_company_files'])delete legacy.data[table];
   fs.writeFileSync(fileName,JSON.stringify(legacy));await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../scripts/restore.js',import.meta.url)),fileName,'--yes'],{cwd:folder,env:process.env,windowsHide:true});
   assert.equal((await ok(p)).files.length,1);assert.equal((await ok(p)).documents.length,5);assert.equal((await ok('/hr/personnel-documents')).companyFiles.length,1);
