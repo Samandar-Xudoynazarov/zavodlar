@@ -20,7 +20,7 @@ import hr from "./routes/hr.js";
 import finance from "./routes/finance.js";
 import quality from "./routes/quality.js";
 import glossary from "./routes/glossary.js";
-import { noMoneyGuard } from "./no-money.js";
+import { observerReadOnly, writeRoles } from "./access.js";
 import pulse from "./routes/pulse.js";
 import materialInvoices from "./routes/material-invoices.js";
 import factoryImport from "./routes/factory-import.js";
@@ -170,8 +170,8 @@ app.use("/api", async (req, res, next) => {
   next();
 });
 
-// Kuzatuvchi va kurator pulni ko'rmaydi (no-money.js)
-app.use("/api", noMoneyGuard);
+// Kuzatuvchi va kurator hamma narsani (Moliya bilan) ko'radi va yuklab oladi, hech narsani o'zgartirmaydi (access.js)
+app.use("/api", observerReadOnly);
 
 // Kuzatuvchi xabarni o'qilgan deb belgilashi mumkin; umumiy yozish huquqi talab qilinmaydi.
 app.use("/api", notifications);
@@ -185,7 +185,7 @@ app.use("/api/finance", finance);
 app.use("/api/quality", quality);
 app.use("/api/glossary", glossary);
 app.use("/api/admin/factory-imports", factoryImport);
-app.use('/api/acct-reports',(req,res,next)=>['admin','rahbar','buxgalter'].includes(req.user.role)?next():res.status(403).json({error:'Material hisoboti faqat admin, buxgalter va rahbar uchun'}));
+app.use('/api/acct-reports',writeRoles(['admin','rahbar','buxgalter'],'Material hisobotini faqat admin, buxgalter va rahbar saqlaydi'));
 
 // Yozish huquqlari:
 //   admin, rahbar — hammasi, shu jumladan foydalanuvchilar, zaxira va o'zgarishlar tarixi

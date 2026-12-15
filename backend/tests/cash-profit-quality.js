@@ -37,7 +37,7 @@ try {
  const call=async(path,method='GET',body,user=users.admin)=>{const r=await fetch(base+path,{method,headers:{Authorization:'Bearer '+issueToken(user),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const ct=r.headers.get('content-type');return {status:r.status,body:ct?.includes('application/json')?await r.json():await r.text()};};
 
  // --- Kassa va bank ---
- assert.equal((await call('/finance/cash','GET',undefined,users.pto)).status,403);
+ assert.equal((await call('/finance/cash','GET',undefined,users.pto)).status,200);assert.equal((await call('/finance/cash/accounts','POST',{},users.pto)).status,403);
  const acc=await call('/finance/cash/accounts','POST',{name:'Asosiy kassa',kind:'naqd',openingBalance:1000,openingDate:'2026-10-01'},users.buxgalter);
  assert.equal(acc.status,201,JSON.stringify(acc.body));
  assert.equal((await call('/finance/cash/accounts','POST',{name:' asosiy KASSA ',kind:'naqd',openingDate:'2026-10-01'})).status,409);
@@ -77,7 +77,7 @@ try {
  const order=await one("INSERT INTO orders(factory_id,no,customer,date,status,items) VALUES($1,1,'Mijoz A','2026-10-01','jarayonda',$2) RETURNING *",[f.id,JSON.stringify([{productId:p.id,qty:10,price:1000,shippedBefore:10}])]);
  await one("INSERT INTO finance_invoices(factory_id,order_id,request_id,number,date,items,net,vat,amount,name,content_base64,size_bytes,created_by) VALUES($1,$2,gen_random_uuid(),'F1','2026-10-03','[]',10000,1200,11200,'f.pdf','JVBERg==',5,'{}') RETURNING id",[f.id,order.id]);
  await one("INSERT INTO material_invoices(factory_id,request_id,type,number,date,counterparty,items,amount) VALUES($1,gen_random_uuid(),'in','M1','2026-10-04','Sement','[]',4000) RETURNING id",[f.id]);
- assert.equal((await call('/finance/profit?month=2026-10','GET',undefined,users.pto)).status,403);
+ assert.equal((await call('/finance/profit?month=2026-10','GET',undefined,users.pto)).status,200);
  assert.equal((await call('/finance/profit?month=2026-13')).status,400);
  const pl=await call('/finance/profit?month=2026-10',"GET",undefined,users.rahbar);assert.equal(pl.status,200,JSON.stringify(pl.body));
  assert.equal(pl.body.months.length,6);assert.equal(pl.body.total,null);

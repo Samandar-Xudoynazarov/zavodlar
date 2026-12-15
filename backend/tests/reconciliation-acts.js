@@ -117,7 +117,8 @@ try {
   const call = async (path, method = 'GET', body, user = admin) => { const r = await fetch(base + path, { method, headers: { Authorization: 'Bearer ' + issueToken(user), 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.arrayBuffer() }; };
 
   // Ruxsat: PTO kira olmaydi
-  assert.equal((await call('/finance/acts?party=customer', 'GET', undefined, pto)).status, 403);
+  assert.equal((await call('/finance/acts?party=customer', 'GET', undefined, pto)).status, 200);
+  assert.equal((await call('/finance/acts', 'POST', {}, pto)).status, 403);
   // PDF emas — rad etiladi
   assert.equal((await call('/finance/acts/preview', 'POST', { counterparty: THEM, contentBase64: Buffer.from('salom').toString('base64') })).status, 400);
   // Ta'minotchi hali yo'q

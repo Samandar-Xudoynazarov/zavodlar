@@ -5,6 +5,7 @@ import { one, rows, tx } from '../db.js';
 import { isId, validDate, validMonth, ValidationError, ConflictError, insertSql } from '../valid.js';
 import { money, number, text } from '../payroll.js';
 import { pdfContent, sendPdf, actor, FINANCE_ROLES } from '../dispatch.js';
+import { writeRoles } from '../access.js';
 import { saveBase64 } from '../file-store.js';
 import { todayTashkent, openingOf } from '../common.js';
 import { lockMaterial, minBalanceFrom } from './store.js';
@@ -13,7 +14,7 @@ import { assertMonthOpen } from '../finance-period-lock.js';
 import { resolveSupplier } from '../supplier-accounts.js';
 const r = Router();
 const cols = 'id,type,number,date,due_date,supplier_id,contract_id,counterparty,items,amount,note,name,size_bytes,created_at,voided_at,void_reason';
-r.use((req,res,next)=>FINANCE_ROLES.includes(req.user.role)?next():res.status(403).json({error:'Material fakturalari faqat admin, rahbar va buxgalter uchun'}));
+r.use(writeRoles(FINANCE_ROLES,'Material fakturalarini faqat admin, rahbar va buxgalter kiritadi'));
 r.use((req,res,next)=>{res.set('Cache-Control','no-store');next();});
 r.get('/',async(req,res)=>{
  if(!validMonth(req.query.month))throw new ValidationError('Hisob oyini tanlang');

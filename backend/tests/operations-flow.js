@@ -46,7 +46,7 @@ try {
  const invoice=await ok('/finance/orders/'+order.id+'/invoices','POST',{requestId:crypto.randomUUID(),number:'OUT-1',date,items:[{productId:product.id,qty:4,price:100}],name:'Faktura.pdf',contentBase64:pdf},users.buxgalter);
  await ok('/finance/orders/'+order.id+'/receipts','POST',{requestId:crypto.randomUUID(),invoiceId:invoice.id,date,amount:250},users.buxgalter);
  const control=await ok('/reconciliation?date='+date,undefined,undefined,users.pto);assert.equal(control.issues.length,0);assert.equal(control.variance.length,0);assert.equal(control.summary.debt,150);
- assert.equal((await call('/reconciliation?date='+date,'GET',undefined,users.usta)).status,403);
+ assert.equal((await call('/reconciliation?date='+date,'GET',undefined,users.usta)).status,200);
  // Invalid legacy data is surfaced, not silently rewritten.
  await q('UPDATE movements SET qty=99 WHERE id=$1',[incoming.items[0].movementId]);assert.ok((await ok('/reconciliation?date='+date)).issues.some(i=>i.type==='material_invoice_movement'));await q('UPDATE movements SET qty=100 WHERE id=$1',[incoming.items[0].movementId]);
  const backup=await ok('/backup');assert.equal(backup.data.day_reviews.length,1);

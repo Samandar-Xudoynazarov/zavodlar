@@ -7,7 +7,8 @@ import { readContent, saveBuffer, saveSignedPdf } from '../file-store.js';
 import { text,number,today,monthEnd,cleanDays } from '../payroll.js';
 import { PERSONNEL_ROLES,DOCUMENT_APPROVERS,TERMINATION_ROLES,DOSSIER_SLOTS,employeeSnapshot,LABOUR_SOURCE,LABOUR_CHECKED } from '../personnel.js';
 const r=Router(),actor=req=>({id:req.user.id,name:req.user.name||req.user.username});
-const guard=roles=>(req,res,next)=>roles.includes(req.user.role)?next():res.status(403).json({error:"Sizda bu amal uchun ruxsat yo'q"});
+// ko'rish — hammaga (o'z zavodi), o'zgartirish — rol bo'yicha
+const guard=roles=>(req,res,next)=>req.method==='GET'||req.method==='HEAD'||roles.includes(req.user.role)?next():res.status(403).json({error:"Sizda bu amal uchun ruxsat yo'q"});
 r.use('/personnel',guard(PERSONNEL_ROLES));
 const write=fn=>async(req,res)=>res.json(safeDocument(await tx(async c=>{await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,8172))',[req.factoryId]);return fn(c,req);})));
 const event=(c,req,action,id,detail)=>c.query('INSERT INTO hr_events(factory_id,actor,action,entity_id,detail) VALUES($1,$2,$3,$4,$5)',[req.factoryId,actor(req),action,id,JSON.stringify(detail)]);

@@ -58,8 +58,8 @@ try {
  assert.equal((await P(prev2)).body.materials.find(m=>m.id===sem.id).price,100);
  let pPrev=(await P(prev)).body;assert.equal(pPrev.source,'history');assert.equal(pPrev.materials.find(m=>m.id===sem.id).price,120);assert.equal(pPrev.materials.find(m=>m.id===sem.id).prevPrice,100);
  let pNow=(await P(now)).body.materials.find(m=>m.id===sem.id);assert.equal(pNow.price,130);assert.equal(pNow.prevPrice,120);assert.equal(pNow.changes,1);
- assert.equal((await call('/finance/prices/'+prev,'GET',undefined,users.pto)).status,403,'narx tarixi faqat moliya rollari uchun');
- assert.equal((await call('/finance/prices/'+prev,'GET',undefined,users.kuzatuvchi)).status,403);
+ assert.equal((await call('/finance/prices/'+prev,'GET',undefined,users.pto)).status,200,'narx tarixini hamma ko‘radi');
+ assert.equal((await call('/finance/prices/'+prev,'GET',undefined,users.kuzatuvchi)).status,200);
  assert.equal((await call('/finance/prices/material/'+sem.id+'/history','GET',undefined,users.other)).body.length,0,'boshqa zavod ko‘rmaydi');
  assert.equal((await call('/finance/prices/2026-13')).status,400);
  console.log('PASS: narx o‘zgarishi oy bilan yoziladi, o‘tgan oy narxini buzib bo‘lmaydi, ruxsatlar');

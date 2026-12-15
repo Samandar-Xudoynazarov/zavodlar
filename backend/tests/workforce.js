@@ -35,7 +35,7 @@ try{
    assert.ok(!('profile' in view.employees[0]));
    assert.equal((await call('/workforce/records','POST',{},users[role])).status,403);
  }
- const safe=await ok('/employees','GET',undefined,users.usta);assert.ok(!('profile' in safe[0]));
+ const seen=await ok('/employees','GET',undefined,users.usta);assert.equal(seen[0].profile.address,'Uzun'); // o'z zavodi xodimlari hammaga to'liq ko'rinadi
  await ok('/months','POST',{month:'2026-10',normHours:168});
  let allowance=await ok(`/workforce/allowances/${e.id}/2026`,'PUT',{days:20,usedBefore:2,version:0});
  assert.equal((await call(`/workforce/allowances/${e.id}/2026`,'PUT',{days:20,usedBefore:2,version:0})).status,409);

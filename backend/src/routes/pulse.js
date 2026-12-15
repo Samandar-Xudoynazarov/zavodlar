@@ -1,8 +1,6 @@
 // Bosh panel: /api/pulse (bitta zavod — direktor ekrani), /api/pulse/all (4 zavod — kuzatuvchi markazi, pulsiz)
 import { Router } from "express";
 import { factoryPulse } from "../pulse.js";
-import { FINANCE_ROLES } from "../dispatch.js";
-import { noMoney } from "../no-money.js";
 import { todayTashkent } from "../common.js";
 
 const r = Router();
@@ -46,7 +44,7 @@ r.get("/pulse/all", async (req, res) => {
 });
 
 r.get("/pulse", async (req, res) => {
-  const money = FINANCE_ROLES.includes(req.user.role) && !noMoney(req.user);
+  const money = true; // pul ko'rsatkichlari hammaga ko'rinadi
   // bosh ofis foydalanuvchisi boshqa zavodni tanlamasdan ko'rishi mumkin: ?id=<zavod>
   const f = !req.user.factoryId && req.query.id ? req.factories.find((x) => x.id === req.query.id && !x.archived) : req.factory;
   if (!f) return res.status(404).json({ error: "Zavod topilmadi" });

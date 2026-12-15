@@ -34,7 +34,7 @@ try{
  assert.equal((await call('/finance/material-invoices','POST',input)).body.id,a.body.id);assert.equal((await one('SELECT count(*) AS n FROM movements')).n,1);
  assert.equal((await call('/movements/'+a.body.items[0].movementId,'DELETE')).status,409);
  assert.equal((await call('/finance/material-invoices/'+a.body.id+'/pdf')).body,Buffer.from(pdf,'base64').toString());assert.equal((await call('/finance/material-invoices/'+a.body.id+'/pdf','GET',undefined,otherUser)).status,404);
- for(const role of ['pto','omborchi'])assert.equal((await call('/finance/material-invoices?month=2026-11','GET',undefined,users[role])).status,403);
+ for(const role of ['pto','omborchi']){assert.equal((await call('/finance/material-invoices?month=2026-11','GET',undefined,users[role])).status,200);assert.equal((await call('/finance/material-invoices','POST',{},users[role])).status,403);}
  assert.equal((await call('/finance/material-invoices?month=2026-13')).status,400);
  const bad={...invoice(),items:[{materialId:mat2.id,qty:3,price:20},{materialId:crypto.randomUUID(),qty:1,price:20}]};assert.equal((await call('/finance/material-invoices','POST',bad)).status,400);assert.equal((await one('SELECT count(*) AS n FROM movements')).n,1);
  assert.equal((await call('/finance/material-invoices','POST',{...invoice(),contentBase64:'aGVsbG8='})).status,400);assert.equal((await one('SELECT count(*) AS n FROM movements')).n,1);
@@ -59,7 +59,7 @@ try{
  assert.equal((await call(ledgerUrl,'GET',undefined,hq)).status,404); // this request selects the other factory
  assert.equal((await call(ledgerUrl,'GET',undefined,hq,f.id)).status,200);
  assert.ok((await call(settlements)).body.some(s=>s.id===party.id));
- for(const r of ['pto','omborchi','kadrlar','usta','kurator','kuzatuvchi'])assert.equal((await call(ledgerUrl,'GET',undefined,users[r])).status,403);
+ for(const r of ['pto','omborchi','kadrlar','usta','kurator','kuzatuvchi'])assert.equal((await call(ledgerUrl,'GET',undefined,users[r])).status,200);
  const opening=await post('/entries',{kind:'opening_advance',date:'2026-10-31',amount:6000000});
  assert.equal(opening.status,200,JSON.stringify(opening.body));
  const signedBill=await call('/finance/material-invoices','POST',{...invoice(),counterparty:' beton   servis ',dueDate:'2026-11-05',items:[{materialId:mat.id,qty:20,price:1200000}]});

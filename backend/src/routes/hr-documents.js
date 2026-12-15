@@ -14,7 +14,7 @@ const event=(c,req,action,id,detail)=>c.query('INSERT INTO hr_events(factory_id,
 r.get('/personnel-documents',async(req,res)=>res.json(await tx(async c=>{
  await c.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
  const fid=[req.factoryId];
- const personnel=PERSONNEL_ROLES.includes(req.user.role);
+ const personnel=true; // ko'rish hammaga
  return {
   employees:await rows('SELECT id,code,name,position,department,hire_date,end_date FROM hr_employees WHERE factory_id=$1 ORDER BY '+EMPLOYEE_ORDER,fid,c),
   documents:await rows('SELECT id,employee_id,kind,number,date,effective_date,status,related_id,created_at,(signed_pdf IS NOT NULL) AS has_signed_pdf FROM hr_employment_docs WHERE factory_id=$1 ORDER BY date DESC,created_at,id',fid,c),
@@ -34,7 +34,7 @@ r.post('/personnel-documents/company-files',raw({type:'application/octet-stream'
 }));
 r.get('/personnel-documents/company-files/:id',async(req,res)=>{
  if(!isId(req.params.id))throw new ValidationError('Fayl topilmadi');
- const file=await one('SELECT * FROM hr_company_files WHERE factory_id=$1 AND id=$2 AND ($3 OR category IN ($4,$5))',[req.factoryId,req.params.id,PERSONNEL_ROLES.includes(req.user.role),'policy','job']);if(!file)throw new ValidationError('Fayl topilmadi');
+ const file=await one('SELECT * FROM hr_company_files WHERE factory_id=$1 AND id=$2 AND ($3 OR category IN ($4,$5))',[req.factoryId,req.params.id,true,'policy','job']);if(!file)throw new ValidationError('Fayl topilmadi');
  res.set({'Content-Type':file.mime,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}).send(await readContent(file.contentBase64));
 });
 r.delete('/personnel-documents/company-files/:id',write(async(c,req)=>{
@@ -43,7 +43,7 @@ r.delete('/personnel-documents/company-files/:id',write(async(c,req)=>{
 }));
 // Tasdiqlangan oylik tabel PDF arxivi: ko'rish HR_ROLES, yuklash/o'chirish faqat admin va kadrlar
 const TIMESHEET_EDITORS=['admin','kadrlar'];
-const timesheetReader=(req,res,next)=>HR_ROLES.includes(req.user.role)?next():res.status(403).json({error:"Sizda bu amal uchun ruxsat yo'q"});
+const timesheetReader=(req,res,next)=>next(); // ko'rish hammaga (o'z zavodi)
 const timesheetEditor=(req,res,next)=>TIMESHEET_EDITORS.includes(req.user.role)?next():res.status(403).json({error:"Tabel arxiviga faqat admin yoki kadrlar fayl yuklaydi"});
 const archiveMonth=m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(m)&&m>='2000-01'&&m<=new Date(Date.now()+86400000).toISOString().slice(0,7);
 r.get('/personnel-documents/timesheets',timesheetReader,async(req,res)=>{

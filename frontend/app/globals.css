@@ -1488,3 +1488,6 @@ dialog.share-ready h2{margin:0}
 
 /* Mobile daily entry: shared state with the full production table. */
 .day-quick-cards{display:grid;gap:12px}.day-quick-cards label{display:flex;flex-direction:column;gap:5px}.day-quick-cards input,.day-quick-cards select{width:100%;min-height:44px;font-size:16px}.day-quick-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.day-quick .quick-table{display:none}@media print{.day-quick .quick-table{display:block}.day-quick-cards{display:none!important}}
+
+/* «faqat ko'rish» bo'limi belgisi (ruxsat roli yo'q bo'limlar va kuzatuvchi) */
+.view-only-note{margin:0 0 12px;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--accent,#2563eb) 8%,transparent);border:1px solid color-mix(in srgb,var(--accent,#2563eb) 25%,transparent);font-size:13px;color:inherit}

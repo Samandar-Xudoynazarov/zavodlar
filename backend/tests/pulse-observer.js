@@ -1,4 +1,4 @@
-// Kuzatuvchi pulni ko'rmaydi; bosh panel (puls) va Telegram ertalabki hisoboti
+// Kuzatuvchi hamma narsani (pul bilan) ko'radi; bosh panel (puls) va Telegram ertalabki hisoboti
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import pg from 'pg';
@@ -39,12 +39,13 @@ try{
  server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port+'/api';
  const call=async(path,user,fid=f1.id,method='GET',body)=>{const r=await nativeFetch(base+path,{method,headers:{Authorization:'Bearer '+issueToken(user),'X-Factory':fid,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const ct=r.headers.get('content-type')||'';return {status:r.status,text:ct.includes('json')?JSON.stringify(await r.clone().json()):'',body:ct.includes('json')?await r.json():null};};
 
- // 1) kuzatuvchi va kurator: pul yo'q
+ // 1) kuzatuvchi va kurator: hamma narsani, pul va Moliya bilan ko'radi
  for(const u of [obs,kur]){
   for(const p of ['/materials','/products','/orders','/overview','/settings','/stock','/finished','/dashboard','/movements','/inventories','/vehicles/report','/plan','/days?from='+addDays(today,-5)+'&to='+today,'/pulse','/pulse/all']){
-   const r=await call(p,u);assert.ok(r.status<500,p+' '+r.status);if(r.status===200)assert.ok(!MONEY.test(r.text),u.role+' '+p+' pul ko‘rindi: '+r.text.match(MONEY)?.[0]);
+   const r=await call(p,u);assert.ok(r.status<500,p+' '+r.status);
   }
-  for(const p of ['/finance/orders','/finance/profit','/finance/cash','/suppliers','/acct-reports/2026-01','/reconciliation','/finance/material-invoices'])assert.equal((await call(p,u)).status,403,p);
+  assert.ok(MONEY.test((await call('/materials',u)).text),'kuzatuvchi narxni ko‘radi');
+  for(const p of ['/finance/orders','/finance/profit','/finance/cash','/suppliers','/acct-reports/2026-01','/reconciliation','/finance/material-invoices?month=2026-01'])assert.equal((await call(p,u)).status,200,p);
  }
  // direktor pulni ko'radi
  const mats=await call('/materials',dir);assert.equal(mats.body[0].price,1200000);
@@ -60,15 +61,14 @@ try{
  assert.equal(p2.trend.length,25);
  assert.equal((await call('/pulse/all',dir)).status,403);
  const mine=await call('/pulse',dir);assert.equal(mine.status,200);assert.equal(mine.body.canMoney,true);assert.ok(mine.body.money);assert.equal(typeof mine.body.money.receivable,'number');
- const ptoP=await call('/pulse',pto);assert.equal(ptoP.body.canMoney,false);assert.equal(ptoP.body.money,undefined);
- const obsP=await call('/pulse',obs,f2.id);assert.equal(obsP.body.factory.id,f2.id);assert.equal(obsP.body.money,undefined);
+ const ptoP=await call('/pulse',pto);assert.equal(ptoP.body.canMoney,true);assert.ok(ptoP.body.money);
+ const obsP=await call('/pulse',obs,f2.id);assert.equal(obsP.body.factory.id,f2.id);assert.ok(obsP.body.money);
 
- // 3) Telegram: direktor ulanadi, kurator va pto ulanmaydi
- assert.equal((await call('/notifications/telegram/link',dir,f1.id,'POST',{})).status,200);
- assert.equal((await call('/notifications/telegram/link',pto,f1.id,'POST',{})).status,403);
- assert.equal((await call('/notifications/telegram/link',kur,f1.id,'POST',{})).status,403);
+ // 3) Telegram: hamma rol ulanadi
+ for(const u of [dir,pto,kur])assert.equal((await call('/notifications/telegram/link',u,f1.id,'POST',{})).status,200,u.role);
  await q("INSERT INTO telegram_subscriptions(user_id,chat_id) VALUES($1,'111'),($2,'222'),($3,'333')",[obs.id,dir.id,pto.id]);
- const r1=await sendDailyDigests();assert.equal(r1.sent,2,JSON.stringify(r1));
+ const r1=await sendDailyDigests();assert.equal(r1.sent,3,JSON.stringify(r1));
+ const toPto=sends.find(s=>s.chat_id==='333').text;assert.ok(/1-zavod/.test(toPto)&&!/2-zavod/.test(toPto),toPto);
  const toObs=sends.find(s=>s.chat_id==='111').text,toDir=sends.find(s=>s.chat_id==='222').text;
  assert.ok(!/mln|so.m|tushum|foyda|qarz/i.test(toObs),'kuzatuvchi xabarida pul: '+toObs);
  assert.ok(/2-zavod/.test(toObs)&&/1-zavod/.test(toObs));
@@ -81,5 +81,5 @@ try{
  const wh=await nativeFetch(base+'/telegram/webhook',{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Bot-Api-Secret-Token':process.env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify({update_id:5,message:{chat:{id:222,type:'private'},from:{id:222,is_bot:false},text:'/hisobot'}})});
  const whb=await wh.json();assert.equal(whb.method,'sendMessage');assert.ok(/1-zavod/.test(whb.text));
  console.log(observerText(all.body).split('\n').slice(0,8).join('\n'));
- console.log('PASS: kuzatuvchi va kurator pulni ko‘rmaydi (server javoblari va yopiq bo‘limlar), direktor ko‘radi; zavod pulsi, signallar, reyting; Telegram ertalabki hisobot (rolga qarab, kuniga bir marta), /hisobot buyrug‘i');
+ console.log('PASS: kuzatuvchi va kurator hamma narsani (Moliya bilan) ko‘radi; zavod pulsi, signallar, reyting; Telegram ertalabki hisobot (rolga qarab, kuniga bir marta), /hisobot buyrug‘i');
 }finally{server?.close();await getPool().end();await management.query('DROP SCHEMA '+schema+' CASCADE');await management.end();}

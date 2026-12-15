@@ -31,7 +31,7 @@ try {
  const call=async(path,method='GET',body,user=users.admin)=>{const r=await fetch(base+path,{method,headers:{Authorization:'Bearer '+issueToken(user),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const ct=r.headers.get('content-type');return {status:r.status,body:ct?.includes('application/json')?await r.json():await r.text()};};
  const pdf=Buffer.from('%PDF-1.4\nledger\n%%EOF').toString('base64');
  const O='/finance/orders/'+order.id;
- assert.equal((await call('/finance/customers','GET',undefined,users.pto)).status,403);
+ assert.equal((await call('/finance/customers','GET',undefined,users.pto)).status,200);assert.equal((await call('/finance/customers/receipts','POST',{},users.pto)).status,403);
  // narx 0 bo'lsa faktura yozilmaydi (tannarx olinmaydi)
  assert.equal((await call(O+'/invoices','POST',{requestId:crypto.randomUUID(),number:'F-0',date:'2026-10-01',name:'F.pdf',contentBase64:pdf,items:[{productId:p2.id,qty:1,price:0}]})).status,400);
  // QQS 12%: QQSsiz 2000 + QQS 240 = 2240

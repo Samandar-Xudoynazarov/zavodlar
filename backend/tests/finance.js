@@ -40,7 +40,7 @@ try {
  assert.equal((await call('/days/'+date,'PUT',{shipments:[{...ship,qty:4}]})).status,400);
  console.log('PASS: dispatch PDF archive, exact shipment history, factory isolation, atomic rollback and immutable PDF links');
  for(const role of ['admin','rahbar','buxgalter'])assert.equal((await call('/finance/orders','GET',undefined,users[role])).status,200);
- for(const role of ['pto','usta','omborchi','kadrlar','kurator','kuzatuvchi']){assert.equal((await call('/finance/orders','GET',undefined,users[role])).status,403);assert.equal((await call('/finance/orders/'+order.id+'/receipts','POST',{},users[role])).status,403);assert.equal((await call('/acct-reports/2026-11','GET',undefined,users[role])).status,403);}
+ for(const role of ['pto','usta','omborchi','kadrlar','kurator','kuzatuvchi']){assert.equal((await call('/finance/orders','GET',undefined,users[role])).status,200);assert.equal((await call('/finance/orders/'+order.id+'/receipts','POST',{},users[role])).status,403);assert.equal((await call('/acct-reports/2026-11','GET',undefined,users[role])).status,200);assert.equal((await call('/acct-reports/2026-11','PUT',{},users[role])).status,403);}
  assert.equal((await call('/finance/orders/'+order.id+'/progress','PUT',{items:[{productId:product.id,readyQty:6}]})).status,400);
  assert.equal((await call('/finance/orders/'+order.id+'/progress','PUT',{items:[{productId:product.id,readyQty:10}]})).status,200);
  const invoiceBody={requestId:crypto.randomUUID(),number:'F-01',date,name:'Faktura.pdf',contentBase64:pdf,items:[{productId:product.id,qty:4,price:100}]};

@@ -44,14 +44,14 @@ try {
   }
   async function ok(path,method,body,user){const result=await call(path,method,body,user);assert.equal(result.status,200,JSON.stringify(result));return result.body;}
   const e=await ok('/hr/employees','POST',{code:'001',name:'Sinov xodimi',hireDate:'2026-10-01',position:'Usta',department:'Sex'},users.kadrlar);
-  assert.equal((await call('/hr/rates/'+e.id,'GET',undefined,users.kadrlar)).status,403);
+  assert.equal((await call('/hr/rates/'+e.id,'GET',undefined,users.kadrlar)).status,200); // ko'rish hammaga
   await ok('/materials','GET',undefined,users.kadrlar);
   assert.equal((await call('/materials','POST',{name:'Test'},users.kadrlar)).status,403);
   for (const role of ['pto','omborchi','kuzatuvchi','kurator']) {
     const staff = await call('/hr/employees','GET',undefined,users[role],other.id);
     assert.equal(staff.status,200);
     assert.deepEqual(staff.body.map(row=>row.id),[e.id]);
-    assert.ok(!('profile' in staff.body[0]));
+    assert.ok('profile' in staff.body[0]); // ko'rish hammaga
     assert.equal((await call('/hr/employees/'+e.id,'PUT',{},users[role])).status,403);
     assert.equal((await call('/hr/months/2026-10/attendance/'+e.id,'PUT',{},users[role])).status,403);
     assert.equal((await call('/users','GET',undefined,users[role])).status,403);
@@ -70,7 +70,8 @@ try {
   m=await ok('/hr/months/2026-10');assert.equal(m.payroll[0].balance,unit.balance);
   for(const role of ['kadrlar','usta','pto','omborchi','kuzatuvchi','kurator']){
     const safe=await ok('/hr/months/2026-10','GET',undefined,users[role]);
-    for(const key of ['snapshot','payroll','adjustments','taxRate','payments'])assert.ok(!Object.hasOwn(safe,key));
+    for(const key of ['payroll','adjustments','taxRate','payments'])assert.ok(Object.hasOwn(safe,key),role+' '+key); // ko'rish hammaga
+    assert.ok(!Object.hasOwn(safe,'snapshot'));
     assert.equal((await call('/hr/months/2026-10/approve','POST',{version:m.version},users[role])).status,403);
   }
   console.log('PASS role privacy, factory isolation and concurrent attendance protection');
@@ -98,9 +99,9 @@ try {
   await ok('/hr/rates/'+e.id,'POST',{effectiveDate:'2026-11-01',salary:9999999,coefficient:0});
   const frozen=await ok('/hr/months/2026-10');assert.equal(frozen.payroll[0].gross,m.payroll[0].gross);
   const profile={...e,endDate:'2026-11-30',phone:'998'};await ok('/hr/employees/'+e.id,'PUT',profile,users.kadrlar);
-  const safeEmployee=(await ok('/hr/employees','GET',undefined,users.usta))[0];assert.ok(!('phone' in safeEmployee));
+  const safeEmployee=(await ok('/hr/employees','GET',undefined,users.usta))[0];assert.ok('phone' in safeEmployee);
   const backup=await ok('/backup');assert.equal(backup.data.hr_employees.length,1);assert.equal(backup.data.hr_payments.length,2);assert.ok(backup.data.hr_events.length>0);
-  const hrEvents=await call('/hr/events','GET',undefined,users.kadrlar);assert.equal(hrEvents.status,200);assert.ok(hrEvents.body.every(e=>!/^(rate|payroll|payment)\./.test(e.action)&&!('detail' in e)));
+  const hrEvents=await call('/hr/events','GET',undefined,users.kadrlar);assert.equal(hrEvents.status,200);assert.ok(hrEvents.body.length>0);
   const folder=fs.mkdtempSync(path.join(os.tmpdir(),'payroll-restore-'));
   try {
     const file=path.join(folder,'test-backup.json');fs.writeFileSync(file,JSON.stringify(backup));

@@ -6,7 +6,8 @@ import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import "./leader.css";
 
-export const TELEGRAM_ROLES = ["kuzatuvchi", "rahbar"];
+// Telegramga hamma rol ulanadi: zavod xodimi — o'z zavodi, bosh ofis — barcha zavodlar bo'yicha hisobot
+export const TELEGRAM_ROLES = ["admin", "rahbar", "pto", "usta", "omborchi", "buxgalter", "kadrlar", "kuzatuvchi", "kurator"];
 
 export default function TelegramConnect({ user, notify }) {
   const t = useT();
@@ -56,7 +57,7 @@ export default function TelegramConnect({ user, notify }) {
         <span className="ld-tg-ico" aria-hidden>✈</span>
         <div>
           <h3>{t("Hisobotni Telegramda oling")}</h3>
-          <p>{user.role === "rahbar" ? t("Har kuni ertalab 8:00 da: kechagi reja va fakt, brak, pul, qarz va tasdiq kutayotganlar.") : t("Har kuni ertalab 8:00 da: barcha zavodlar reja bo'yicha, brak, ombor va kechikayotgan buyurtmalar. Pul ko'rsatilmaydi.")}</p>
+          <p>{user.factoryId ? t("Har kuni ertalab 8:00 da o‘z zavodingiz bo‘yicha: kechagi reja va fakt, brak, pul, qarz va tasdiq kutayotganlar.") : t("Har kuni ertalab 8:00 da: barcha zavodlar reja bo'yicha, brak, ombor va kechikayotgan buyurtmalar.")}</p>
         </div>
       </div>
       {!state.configured ? (

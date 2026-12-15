@@ -1,6 +1,5 @@
 import {Router} from 'express';import {rows,tx} from '../db.js';import {validDate,ValidationError} from '../valid.js';import {openingOf,getSettings,loadDays,loadMoves,loadPmoves,todayTashkent} from '../common.js';import {stockReport} from '../stock.js';import {consumption} from '../production-norms.js';import {itemsOf,shipKey} from '../orders.js';
 const r=Router();r.get('/reconciliation',async(req,res)=>{
- if(!['admin','rahbar','pto','buxgalter'].includes(req.user.role))return res.status(403).json({error:'Hisob nazorati faqat administrator, rahbar, PTO va buxgalter uchun'});
  const date=req.query.date||todayTashkent();if(!validDate(date)||date>todayTashkent())throw new ValidationError('Tekshirish sanasini tanlang');
  await getSettings(req.factoryId);
  res.set('Cache-Control','no-store');res.json(await tx(async c=>{

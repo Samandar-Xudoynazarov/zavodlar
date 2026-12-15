@@ -109,13 +109,10 @@ try {
 
   assert.equal((await call('/telegram/webhook', 'POST', {}, null)).status, 403);
   assert.equal((await call('/telegram/webhook', 'POST', {}, null, { 'X-Telegram-Bot-Api-Secret-Token': 'incorrect_secret' })).status, 403);
-  for (const user of [admin, outsider]) {
-    assert.equal((await call('/notifications/telegram', 'GET', undefined, user)).status, 403);
-    assert.equal((await call('/notifications/telegram/link', 'POST', {}, user)).status, 403);
-    assert.equal((await call('/notifications/telegram', 'DELETE', undefined, user)).status, 403);
-  }
+  // Telegramga endi hamma rol ulana oladi (admin, kurator ham)
+  for (const user of [admin, outsider]) assert.equal((await call('/notifications/telegram', 'GET', undefined, user)).status, 200);
   assert.equal((await call('/notifications/telegram', 'GET', undefined, null)).status, 401);
-  console.log('PASS: public webhook secret validation, authenticated observer-only settings');
+  console.log('PASS: public webhook secret validation, authenticated settings for every role');
 
   const first = await getLink();
   const tokenRow = await one('SELECT * FROM telegram_link_tokens WHERE user_id=$1', [observer.id]);
@@ -128,9 +125,9 @@ try {
   assert.equal(await telegram.processTelegramUpdate(update(first.token, 10001, { forward_origin: { type: 'user' } })), false);
   assert.equal(await telegram.processTelegramUpdate(update(first.token, 10001, { from: { id: 99999, is_bot: false } })), false);
   assert.equal(await telegram.processTelegramUpdate(update(first.token, -10001)), false);
-  await q("UPDATE users SET role='kurator' WHERE id=$1", [observer.id]);
+  await q("UPDATE users SET active=false WHERE id=$1", [observer.id]);
   assert.equal(await telegram.processTelegramUpdate(update(first.token)), false);
-  await q("UPDATE users SET role='kuzatuvchi' WHERE id=$1", [observer.id]);
+  await q("UPDATE users SET active=true WHERE id=$1", [observer.id]);
   await q("UPDATE telegram_link_tokens SET expires_at=now()-interval '1 minute' WHERE user_id=$1", [observer.id]);
   assert.equal(await telegram.processTelegramUpdate(update(first.token)), false);
   const old = await getLink();

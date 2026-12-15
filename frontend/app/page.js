@@ -46,7 +46,6 @@ import LogisticsTab from "@/components/LogisticsTab";
 import QualityTab from "@/components/QualityTab";
 import DirectorHome from "@/components/DirectorHome";
 import ObserverCenter from "@/components/ObserverCenter";
-import { isNoMoney } from "@/lib/money";
 import GlossaryTab from "@/components/GlossaryTab";
 import PhraseList from "@/components/PhraseList";
 import { loadGlossary } from "@/lib/glossary";
@@ -112,9 +111,11 @@ const NAV_GROUPS = [
 const FINANCE_PARENT = { "acct": "finance-close", "finance-prices": "finance-close", "finance-orders": "finance-customers", "finance-materials": "finance-settlements", "hr-payroll": "finance-payroll", "hr-payments": "finance-payroll" };
 const FINANCE_SUBTABS = { "finance-customers": [["finance-customers", "Mijozlar"], ["finance-orders", "Buyurtmalar bo‘yicha"]], "finance-settlements": [["finance-settlements", "Ta’minotchilar"], ["finance-materials", "Material fakturalari"]], "finance-payroll": [["finance-payroll", "Vedomost"], ["hr-payroll", "Hisoblash"], ["hr-payments", "To‘lovlar"]], "finance-close": [["finance-close", "Oyni yopish"], ["acct", "Material hisoboti"], ["finance-prices", "Narx tarixi"]] };
 const groupFor = (key) => NAV_GROUPS.find((group) => group.keys.includes(key));
-// Kuzatuvchi va kurator pulni ko'rmaydi: faqat ombor qoldig'i, kunlik reja/fakt/brak, kirim-chiqim, buyurtmalar va reja
-const NO_MONEY_TABS = ["home", "day", "month", "wh", "moves", "fg", "ord", "plan", "lab"];
-const tabsFor = (user) => TABS.filter((t) => (!t[3] || t[3].includes(user?.role)) && (t[4] !== "hq" || (user && !user.factoryId && (user.factories?.length || 0) > 1)) && (!isNoMoney(user) || NO_MONEY_TABS.includes(t[0])));
+// Ko'rish hammaga: har kim o'z zavodining (bosh ofis — hamma zavodning) barcha bo'limini ko'radi va yuklab oladi.
+// t[3] — shu bo'limda O'ZGARTIRA oladigan rollar; boshqalarga bo'lim «faqat ko'rish» rejimida ochiladi.
+const OBSERVER_ROLES = ["kuzatuvchi", "kurator"];
+const tabsFor = (user) => TABS.filter((t) => t[4] !== "hq" || (user && !user.factoryId && (user.factories?.length || 0) > 1));
+const viewOnlyTab = (user, tab) => OBSERVER_ROLES.includes(user?.role) || Boolean(tab?.[3] && !tab[3].includes(user?.role));
 // Telefondagi pastki menyu: rol bo'yicha 4 ta asosiy bo'lim (+ o'rtada «+» tugmasi)
 const BOTTOM = {
   kadrlar: ["hr-overview", "hr", "hr-time"],
@@ -550,6 +551,7 @@ function App() {
           ) : (
             // zavod almashganda barcha bo'limlar qaytadan yuklanadi
             <Fragment key={factory?.id || "-"}>
+              {viewOnlyTab(user, current) && <p className="view-only-note no-print" role="note">{t("Bu bo‘limni faqat ko‘rasiz va yuklab olasiz. O‘zgartirish huquqi rolingizga berilmagan.")}</p>}
               {active === "day" && <DayTab key={dayFocus} data={data} notify={notify} onSaved={reloadOrders} onDirtyChange={onDirtyChange} version={version} />}
               {active === "month" && <MonthTab data={data} notify={notify} />}
               {FINANCE_SUBTABS[FINANCE_PARENT[active] || active] && (
@@ -579,7 +581,7 @@ function App() {
               {active === "logistics" && <LogisticsTab notify={notify} />}
               {active === "ord" && <OrdersTab data={data} openForm={openForm} notify={notify} reload={reloadOrders} />}
               {active === "dash" && <DashTab data={data} notify={notify} />}
-              {active === "home" && (isNoMoney(user) ? (
+              {active === "home" && (OBSERVER_ROLES.includes(user?.role) ? (
                 <ObserverCenter user={user} notify={notify} onOpenFactory={(id) => { if (id !== factory?.id) switchFactory(id); setTab("day"); lsSet("pto.tab", "day"); }} />
               ) : (
                 <DirectorHome user={user} factory={factory} notify={notify} version={version} onOpenTab={(k) => chooseTab(k)} />

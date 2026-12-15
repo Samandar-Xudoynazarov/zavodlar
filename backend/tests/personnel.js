@@ -17,10 +17,13 @@ try{
  const alien=await one("INSERT INTO users(username,role,factory_id,password_hash) VALUES('alien','kadrlar',$1,$2) RETURNING *",[other.id,hash]);
  server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));const base=`http://127.0.0.1:${server.address().port}/api`;
  async function call(p,method='GET',body,user=users.kadrlar){const r=await fetch(base+p,{method,headers:{Authorization:`Bearer ${issueToken(user)}`,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,body:await r.json()};}
+ async function nativeStatus(p,user){const r=await fetch(base+p,{headers:{Authorization:`Bearer ${issueToken(user)}`}});await r.arrayBuffer();return r.status;}
  async function ok(p,m,b,u){const r=await call(p,m,b,u);assert.equal(r.status,200,JSON.stringify(r));return r.body;}
  let e=await ok('/hr/employees','POST',{code:'001',name:'Sinov Xodimov',position:'Operator',department:'Sex',phone:'+998901234567',hireDate:'2026-10-01',profile:{birthDate:'1990-02-03',passport:'AA1234567',pinfl:'12345678901234',phone2:'+998911234567',address:'Sinov ko‘chasi',passportIssued:'2020-01-01',passportIssuer:'Sinov IIB'}});
  const p=`/hr/personnel/${e.id}`;let card=await ok(p);assert.equal(card.documents.length,2);assert.equal(card.employee.profile.phone2,'+998911234567');assert.equal(card.files.length,0);
- for(const u of [users.buxgalter,users.usta,alien])assert.ok([400,403].includes((await call(p,'GET',undefined,u)).status));
+ // o'z zavodi xodimlari kartani ko'radi; boshqa zavod xodimi ko'rmaydi
+ for(const u of [users.buxgalter,users.usta])assert.equal((await call(p,'GET',undefined,u)).status,200);
+ assert.ok([400,403,404].includes((await call(p,'GET',undefined,alien)).status));
  for(const profile of [{birthDate:'2030-01-01'},{pinfl:'123'},{passport:'<>bad'},{dossier:{passport:{status:'wrong'}}}])assert.equal((await call('/hr/employees/'+e.id,'PUT',{...e,profile})).status,400);
  const em={company:'Sinov zavodi MChJ',director:'Sinov Rahbarov',address:'Sinov manzili',city:'Toshkent',phone:'123',hrName:'Sinov Kadrov',shortName:'SZ'};
  const employer=await ok('/hr/personnel-employer','PUT',{version:0,profile:em});assert.equal((await call('/hr/personnel-employer','PUT',{version:0,profile:em})).status,409);
@@ -50,7 +53,7 @@ try{
  const upload=async(data=bytes,u=users.kadrlar)=>{const r=await fetch(base+filePath,{method:'POST',headers:{Authorization:`Bearer ${issueToken(u)}`,'Content-Type':'application/octet-stream'},body:data});return {status:r.status,body:await r.json()};};
  assert.equal((await upload(Buffer.from('invalid'))).status,400);assert.equal((await upload(bytes,users.buxgalter)).status,403);assert.equal((await upload(Buffer.alloc(3145729))).status,413);
  const file=await upload();assert.equal(file.status,200);const download=await fetch(base+p+'/files/'+file.body.id,{headers:{Authorization:`Bearer ${issueToken(users.kadrlar)}`}});assert.equal(download.status,200);assert.deepEqual(Buffer.from(await download.arrayBuffer()),bytes);
- assert.equal((await call(p+'/files/'+file.body.id,'GET',undefined,users.buxgalter)).status,403);
+ assert.equal((await nativeStatus(p+'/files/'+file.body.id,users.buxgalter)),200); // fayl ko'rish hammaga
  card=await ok(p);assert.ok(!JSON.stringify(card.files).includes('contentBase64'));e=card.employee;
  const terminationTerms={terminationBasis:'other',reason:'Sinov asosi',evidence:'Sinov hujjati',sourceContractNumber:'S-001',sourceContractDate:'2026-10-01'};
  assert.equal((await call(p+'/documents','POST',{kind:'termination',number:'R-1',date:'2026-11-01',effectiveDate:'2026-11-01',terms:terminationTerms,signedPdf},users.rahbar)).status,403);
@@ -63,8 +66,8 @@ try{
  const center=await ok('/hr/personnel-documents');assert.equal(center.documents.length,5);assert.equal(center.files.length,1);assert.ok(center.documents.every(d=>d.hasSignedPdf));assert.ok(!JSON.stringify(center).includes('contentBase64'));assert.ok(!Object.hasOwn(center.documents[0],'payload'));
  for(const u of [users.buxgalter,users.usta]){
   const archive=await ok('/hr/personnel-documents','GET',undefined,u);
-  assert.equal(archive.documents.length,5);assert.equal(archive.files.length,0);
-  assert.equal((await call(p,'GET',undefined,u)).status,403);
+  assert.equal(archive.documents.length,5);assert.equal(archive.files.length,1); // ko'rish hammaga
+  assert.equal((await call(p,'GET',undefined,u)).status,200);
  }
  assert.equal((await ok('/hr/personnel-documents','GET',undefined,alien)).documents.length,0);
  const original=await ok(`${p}/documents/${hire.id}`);assert.equal(original.payload.terms.sourceContractNumber,'S-001');assert.equal((await call(`${p}/documents/${hire.id}`,'GET',undefined,alien)).status,400);

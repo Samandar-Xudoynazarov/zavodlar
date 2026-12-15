@@ -1,14 +1,15 @@
 import crypto from "node:crypto";
 import { one, tx } from "./db.js";
-import { safeEqual } from "./auth.js";
+import { safeEqual, ROLES } from "./auth.js";
 
 const LINK_MINUTES = 10;
 const REQUEST_TIMEOUT = 5000;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,64}$/;
 const SECRET_PATTERN = /^[A-Za-z0-9_-]{16,256}$/;
 const usernameOf = (value) => String(value || "").trim().replace(/^@/, "");
-// Telegramga ulana oladiganlar: kuzatuvchi (pulsiz hisobot) va zavod direktori (rahbar, pul bilan)
-export const TELEGRAM_ROLES = ["kuzatuvchi", "rahbar"];
+// Telegramga hamma rol ulana oladi. Bosh ofis foydalanuvchisi (zavodsiz) — barcha zavodlar bo'yicha hisobot,
+// zavod xodimi yoki rahbari — faqat o'z zavodi bo'yicha (digest.js).
+export const TELEGRAM_ROLES = [...ROLES];
 const observer = (user) => Boolean(user?.active && TELEGRAM_ROLES.includes(user.role));
 const tokenHash = (token) => crypto.createHash("sha256").update(token).digest("hex");
 let cachedBot = null;

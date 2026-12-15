@@ -11,7 +11,8 @@ import { cleanProfile,seedHiringDocs } from '../personnel.js';
 const r=Router();
 const EMPLOYEE_ADMINS=['admin','kadrlar'];
 const actor=req=>({id:req.user.id,name:req.user.name||req.user.username});
-const guard=roles=>(req,res,next)=>roles.includes(req.user.role)?next():res.status(403).json({error:"Sizda bu amal uchun ruxsat yo'q"});
+// ko'rish — hammaga (o'z zavodi), o'zgartirish — rol bo'yicha
+const guard=roles=>(req,res,next)=>req.method==='GET'||req.method==='HEAD'||roles.includes(req.user.role)?next():res.status(403).json({error:"Sizda bu amal uchun ruxsat yo'q"});
 
 r.use((_req,res,next)=>{res.set('Cache-Control','no-store');next();});
 r.use(tools);
@@ -53,7 +54,7 @@ const write=fn=>async(req,res)=>res.json(await tx(async c=>{await lock(c,req.fac
 
 r.get('/employees',async(req,res)=>{
   const list=await rows('SELECT * FROM hr_employees WHERE factory_id=$1 ORDER BY '+EMPLOYEE_ORDER,[req.factoryId]);
-  const full=HR_ROLES.includes(req.user.role);
+  const full=true; // o'z zavodi xodimlari hammaga to'liq ko'rinadi
   res.json(list.map(e=>full?e:({id:e.id,code:e.code,name:e.name,position:e.position,department:e.department,hireDate:e.hireDate,endDate:e.endDate})));
 });
 function profile(b) {
@@ -166,7 +167,7 @@ r.get('/months/:month',async(req,res)=>{
     await c.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
     const m=await getMonth(c,req.factoryId,req.params.month);
     const {taxRate,adjustments,snapshot,approvedBy,closedBy,...safe}=m;
-    return {...safe,...(PAY_ROLES.includes(req.user.role)?{taxRate,adjustments,approvedBy,closedBy,...await monthData(c,req.factoryId,m)}:{})};
+    return {...safe,taxRate,adjustments,approvedBy,closedBy,...await monthData(c,req.factoryId,m)};
   });res.json(data);
 });
 r.put('/months/:month/settings',guard(HR_ROLES),write(async(c,req)=>{
@@ -258,9 +259,8 @@ r.post('/months/:month/reopen',guard(['admin','rahbar']),write(async(c,req)=>{
   await event(c,req,'payroll.reopen',m.month,{reason,approvedBy:m.approvedBy});return {version:(await bump(c,req.factoryId,m.month)).version};
 }));
 // O'zgarishlar tarixi: oylik huquqi borlar hammasini ko'radi; kadrlar — pulsiz amallarni, summalarsiz.
-const MONEY_EVENT=/^(rate|payroll|payment)\./;
 r.get('/events',guard(HR_ROLES),async(req,res)=>{
   const list=await rows('SELECT * FROM hr_events WHERE factory_id=$1 ORDER BY created_at DESC,id DESC LIMIT 200',[req.factoryId]);
-  res.json(PAY_ROLES.includes(req.user.role)?list:list.filter(e=>!MONEY_EVENT.test(e.action)&&e.action!=='month.settings').map(({detail,...e})=>e));
+  res.json(list);
 });
 export default r;

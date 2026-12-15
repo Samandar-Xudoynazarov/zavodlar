@@ -1,11 +1,10 @@
-// Telegram ertalabki hisobot (standart 08:00, Toshkent vaqti). Kuzatuvchi/kurator — barcha (yoki o'z) zavodlari,
-// faqat miqdorlar, pulsiz. Zavod direktori (rahbar) — o'z zavodi, pul bilan. Har foydalanuvchiga kuniga bir marta.
+// Telegram ertalabki hisobot (standart 08:00, Toshkent vaqti). Bosh ofis foydalanuvchisi — barcha zavodlar jamlanmasi.
+// Zavodga biriktirilgan har qanday rol — faqat o'z zavodi (pul ko'rsatkichlari bilan). Har foydalanuvchiga kuniga bir marta.
 import { rows, q } from "./db.js";
 import { todayTashkent } from "./common.js";
 import { factoryPulse } from "./pulse.js";
 import { allPulse } from "./routes/pulse.js";
 import { telegramApi, telegramConfigured, TELEGRAM_ROLES } from "./telegram.js";
-import { noMoney } from "./no-money.js";
 
 const n0 = (x) => Math.round(+x || 0).toLocaleString("ru-RU").replace(/ /g, " ");
 const mln = (x) => `${(Math.round((+x || 0) / 1e5) / 10).toLocaleString("ru-RU")} mln`;
@@ -62,11 +61,12 @@ export async function digestFor(user, factories, today = todayTashkent()) {
   if (!user?.active || !TELEGRAM_ROLES.includes(user.role)) return null;
   const active = factories.filter((f) => !f.archived);
   let text;
-  if (noMoney(user)) {
-    const list = user.factoryId ? active.filter((f) => f.id === user.factoryId) : active;
-    if (!list.length) return null;
-    text = observerText(await allPulse(list, today));
+  if (!user.factoryId) {
+    // bosh ofis (kuzatuvchi, kurator, admin): barcha faol zavodlar
+    if (!active.length) return null;
+    text = observerText(await allPulse(active, today));
   } else {
+    // zavod xodimi/rahbari: faqat o'z zavodi
     const f = active.find((x) => x.id === user.factoryId);
     if (!f) return null;
     text = directorText(await factoryPulse(f, { today, money: true }));

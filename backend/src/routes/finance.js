@@ -7,6 +7,7 @@ import { saveBase64 } from '../file-store.js';
 import { itemsOf,orderView } from '../orders.js';
 import { shippedByOrder } from './production.js';
 import { audit } from '../audit.js';
+import { writeRoles } from '../access.js';
 import supplierSettlements from './supplier-settlements.js';
 import contracts from './contracts.js';
 import salesArchive from './sales-archive.js';
@@ -20,7 +21,8 @@ import prices from './finance-prices.js';
 import { assertMonthOpen } from '../finance-period-lock.js';
 import { validMonth } from '../valid.js';
 const r=Router();
-r.use((req,res,next)=>FINANCE_ROLES.includes(req.user.role)?next():res.status(403).json({error:'Bu bo‘lim faqat admin, buxgalter va rahbar uchun'}));
+// Ko'rish va yuklab olish — hamma; o'zgartirish — admin, buxgalter va rahbar
+r.use(writeRoles(FINANCE_ROLES,'Moliyada o‘zgartirishni faqat admin, buxgalter va rahbar qiladi'));
 r.use((req,res,next)=>{res.set('Cache-Control','no-store');next();});
 r.use('/supplier-settlements', supplierSettlements);
 r.use('/contracts',contracts);

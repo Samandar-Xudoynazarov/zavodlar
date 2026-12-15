@@ -5,7 +5,8 @@ import { HR_ROLES,text,number,today,cleanDays } from '../payroll.js';
 import { KINDS,DECIDERS,annualDays,plannedDays } from '../workforce.js';
 import { EMPLOYEE_ORDER } from '../hr-departments.js';
 const r=Router();
-const guard=roles=>(req,res,next)=>roles.includes(req.user.role)?next():res.status(403).json({error:"Sizda bu amal uchun ruxsat yo'q"});
+// ko'rish — hammaga (o'z zavodi), o'zgartirish — rol bo'yicha
+const guard=roles=>(req,res,next)=>req.method==='GET'||req.method==='HEAD'||roles.includes(req.user.role)?next():res.status(403).json({error:"Sizda bu amal uchun ruxsat yo'q"});
 const actor=req=>({id:req.user.id,name:req.user.name||req.user.username});
 const write=fn=>async(req,res)=>res.json(await tx(async c=>{
  req.body ||= {};await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,8172))',[req.factoryId]);return fn(c,req);

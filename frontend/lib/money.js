@@ -2,8 +2,8 @@
 import { useContext } from "react";
 import { UserContext } from "./role";
 
-// Kuzatuvchi va kurator (4 zavodni nazorat qiluvchi) pulni ko'rmaydi — server ham narxlarni yubormaydi.
-export const NO_MONEY_ROLES = ["kuzatuvchi", "kurator"];
+// 2026-12 dan hamma rol (kuzatuvchi va kurator ham) pul va Moliyani ko'radi. Ro'yxat bo'sh qoldirildi.
+export const NO_MONEY_ROLES = [];
 export const isNoMoney = (user) => NO_MONEY_ROLES.includes(user?.role);
 export function useNoMoney() {
   return isNoMoney(useContext(UserContext));

@@ -4,7 +4,7 @@ import { telegramCommandReply } from "../digest.js";
 
 const r = Router();
 const observerOnly = (req, res, next) =>
-  req.user?.active && TELEGRAM_ROLES.includes(req.user.role) ? next() : res.status(403).json({ error: "Telegram hisoboti kuzatuvchi va zavod direktori uchun" });
+  req.user?.active && TELEGRAM_ROLES.includes(req.user.role) ? next() : res.status(403).json({ error: "Telegramga ulanish uchun faol foydalanuvchi bo'lishingiz kerak" });
 
 r.get("/notifications/telegram", observerOnly, async (req, res) => {
   res.json(await getTelegramStatus(req.user));

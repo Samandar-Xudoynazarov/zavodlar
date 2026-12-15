@@ -71,12 +71,12 @@ try{
  await one("INSERT INTO hr_employment_docs(factory_id,employee_id,kind,number,date,effective_date,status,payload,created_by) VALUES($1,$2,'contract','7',$3,$3,'issued',$4,'{}') RETURNING id",[f.id,trainee.id,start,JSON.stringify({terms:{startDate:start,trial:'3 oy'}})]);
  const rem=await ok('/hr/reminders');const trial=rem.items.find(x=>x.employeeId===trainee.id);
  assert.ok(trial,'sinov eslatmasi chiqishi kerak');assert.equal(trial.title,'Sinov muddati tugaydi');assert.equal(trial.date,trialEnd(start,'3 oy'));
- // 3) tarix: kadrlar pulsiz amallarni ko'radi, summalar va oylik amallari yo'q; usta va kuzatuvchi umuman ko'rmaydi
+ // 3) tarix: o'z zavodida hamma (usta, kuzatuvchi ham) to'liq tarixni ko'radi
  const hr=await ok('/hr/events');
- assert.ok(hr.length>0);assert.ok(hr.every(x=>!/^(rate|payroll|payment)\./.test(x.action)&&!('detail' in x)));
+ assert.ok(hr.length>0);assert.ok(hr.some(x=>x.action==='rate.create'));
  assert.ok(hr.some(x=>x.action==='attendance.save'));
  const full=await ok('/hr/events',undefined,undefined,users.buxgalter);assert.ok(full.some(x=>x.action==='payroll.reopen'&&x.detail.reason));
  assert.ok(full.some(x=>x.action==='rate.create'));
- for(const u of [users.usta,users.kuzatuvchi])assert.equal((await call('/hr/events',undefined,undefined,u)).status,403);
- console.log('PASS hr-safety: only head admin deletes employees, deleted employee history kept, empty timesheet blocks approval, reward/penalty order validation, probation reminder, approved month reopen (roles, reason, version, closed/later guards, recalculation), money-free history for kadrlar');
+ for(const u of [users.usta,users.kuzatuvchi])assert.equal((await call('/hr/events',undefined,undefined,u)).status,200);
+ console.log('PASS hr-safety: only head admin deletes employees, deleted employee history kept, empty timesheet blocks approval, reward/penalty order validation, probation reminder, approved month reopen (roles, reason, version, closed/later guards, recalculation), history visible to every role of the factory');
 }finally{if(server)await new Promise(resolve=>server.close(resolve));await getPool().end();await management.query(`DROP SCHEMA ${schema} CASCADE`);await management.end();}
