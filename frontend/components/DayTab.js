@@ -7,6 +7,8 @@ import { api } from "@/lib/api";
 import Icon from "./Icon";
 import ExportMenu from "./ExportMenu";
 import NakladnoyDialog from "./NakladnoyDialog";
+import ShipmentTrips from "./ShipmentTrips";
+import { mergeShipments } from "@/lib/nakladnoy-ship";
 import ReportSigners from "./ReportSigners";
 
 import { addDaySheet, deliver, newWorkbook, pickRows } from "@/lib/excel";
@@ -40,7 +42,7 @@ export default function DayTab({ data, notify, onSaved, onDirtyChange, version }
   const [saving, setSaving] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [nkOpen, setNkOpen] = useState(false); // накладная oynasi
+  const [nkOpen, setNkOpen] = useState(false); // накладная oynasi: false | tanlangan mashina kaliti
 
   // Sana tez almashtirilsa, eski so'rov javobi kechikib kelib, yangi sanadagi jadvalni
   // boshqa kunning ma'lumoti bilan to'ldirib yubormasligi uchun faqat oxirgi so'rov hisobga olinadi.
@@ -236,12 +238,17 @@ export default function DayTab({ data, notify, onSaved, onDirtyChange, version }
   // Накладнаяdagi mahsulotlar → shu kunning jo'natishi. replaceIdx — накладная qaysi jo'natish qatorlaridan
   // to'ldirilgan bo'lsa, o'shalar yangilanadi (ikki marta qo'shilmaydi), qolganlari joyida qoladi. Kun saqlanadi.
   async function applyNakladnoy(rows, replaceIdx = [], dispatchDocument) {
-    const drop = new Set(replaceIdx);
-    const next = [...ships.filter((_, i) => !drop.has(i)), ...rows];
+    const next = mergeShipments(ships, rows, replaceIdx);
     setShips(next);
     setDirty(true);
     const saved = await save(next, dispatchDocument);
     if (!saved) throw new Error("Накладная bazaga saqlanmadi. Xatoni tuzatib qayta urinib ko‘ring.");
+  }
+
+  // накладная oynasini ochish (key — qaysi mashina, NEW_TRIP — yangi mashina)
+  async function openNakladnoy(key) {
+    await Promise.resolve(onSaved()).catch(() => {});
+    setNkOpen(key || true);
   }
 
   // ekrandagi (hali saqlanmagan bo'lsa ham) holat bo'yicha Excel
@@ -714,90 +721,23 @@ export default function DayTab({ data, notify, onSaved, onDirtyChange, version }
                 <span className="day-step no-print" aria-hidden="true">04</span>
                 <div className="day-section-copy">
                   <h3>{tr("Jo'natish (отгрузка)")}</h3>
-                  <p className="hint no-print">{tr("Yuk xati tayyorlang yoki jo'natishni qo'lda kiriting.")}</p>
+                  <p className="hint no-print">{tr("Har bir mashina — alohida karta va alohida накладная.")}</p>
                 </div>
               </div>
-              <div className="tbl-wrap">
-                <fieldset className="plain" disabled={!canEdit}><table className="edit">
-                  <thead>
-                    <tr>
-                      <th>{tr("Qayerga")}</th>
-                      <th>{tr("Mahsulot")}</th>
-                      <th className="n">{tr("Soni")}</th>
-                      <th>{tr("Mashina")}</th>
-                      <th className="no-print">{tr("Buyurtma")}</th>
-                      <th className="no-print"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {!ships.length && (
-                      <tr>
-                        <td colSpan={6} className="empty">{tr("Jo'natish yo'q.")}</td>
-                      </tr>
-                    )}
-                    {ships.map((r, i) => (
-                      <tr key={i}>
-                        <td>
-                          <input id={`ds-c-${i}`} value={r.customer} onChange={(e) => setShipRow(i, { customer: e.target.value })} aria-label={tr("Qayerga")} placeholder={tr("Samarqand")} />
-                        </td>
-                        <td>
-                          <select id={`ds-p-${i}`} value={r.productId} onChange={(e) => {
-                              const pid = e.target.value;
-                              const o = orders.find((x) => x.id === r.orderId);
-                              setShipRow(i, { productId: pid, ...(o && !o.items.some((it) => it.productId === pid) && { orderId: "" }) });
-                            }} aria-label={tr("Mahsulot")}>
-                            <option value="">—</option>
-                            {products.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.code}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="n">
-                          <input id={`ds-q-${i}`} type="number" min="1" step="1" value={r.qty} onChange={(e) => setShipRow(i, { qty: e.target.value })} aria-label={tr("Soni")} />
-                        </td>
-                        <td>
-                          <input id={`ds-v-${i}`} value={r.vehicle} onChange={(e) => setShipRow(i, { vehicle: e.target.value })} aria-label={tr("Mashina raqami")} placeholder="75 X 023 RA" />
-                        </td>
-                        <td className="no-print">
-                          <select id={`ds-o-${i}`} value={r.orderId || ""} onChange={(e) => setShipRow(i, { orderId: e.target.value })} aria-label={tr("Buyurtma")}>
-                            <option value="">—</option>
-                            {activeOrders
-                              .filter((o) => o.id === r.orderId || !r.productId || o.items.some((it) => it.productId === r.productId))
-                              .map((o) => {
-                                const it = o.items.find((x) => x.productId === r.productId);
-                                return (
-                                  <option key={o.id} value={o.id}>
-                                    №{o.no} {show(o.customer)}
-                                    {o.contractNo ? ` (${o.contractNo})` : ""}
-                                    {it ? ` — ${tr("qoldi {n}", { n: fmtN(it.left) })}` : ""}
-                                  </option>
-                                );
-                              })}
-                          </select>
-                        </td>
-                        <td className="no-print">
-                          <button className="btn sm danger" aria-label={tr("Qatorni o'chirish")} onClick={touch(() => setShips((rows) => rows.filter((_, j) => j !== i)))}>
-                            ×
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table></fieldset>
-              </div>
-              <div className="day-section-actions no-print">
-                {/* asosiy yo'l: накладная yoziladi — undagi mahsulotlar PDF bilan birga shu kunning jo'natishiga avtomatik tushadi */}
-                <button className={`btn sm${canEdit ? " primary" : ""}`} onClick={async () => { await Promise.resolve(onSaved()).catch(() => {}); setNkOpen(true); }} disabled={!ready} title={tr("Yuk xati (PDF) — undagi mahsulotlar jo'natishga avtomatik yoziladi")}>
-                  <Icon name="print" size={14} /> {tr("Накладная (PDF)")}
-                </button>
-                {canEdit && (
-                  <button className="btn sm" onClick={touch(() => setShips((rows) => [...rows, emptyShip()]))}>{tr("+ Jo'natish qo'lda")}</button>
-                )}
-              </div>
-              {canEdit && <p className="hint no-print">{tr("Накладная tayyorlanganda undagi mahsulotlar shu jadvalga o'zi qo'shiladi va kun saqlanadi — alohida yozish shart emas.")}</p>}
-              {nkOpen && <NakladnoyDialog ships={ships} date={date} data={data} notify={notify} onClose={() => setNkOpen(false)} onApply={canEdit ? applyNakladnoy : null} />}
+              <ShipmentTrips
+                ships={ships}
+                orders={orders}
+                activeOrders={activeOrders}
+                products={products}
+                canEdit={canEdit}
+                ready={ready}
+                notify={notify}
+                emptyShip={emptyShip}
+                setShipRow={setShipRow}
+                updateShips={touch((fn) => setShips(fn))}
+                onNakladnoy={openNakladnoy}
+              />
+              {nkOpen && <NakladnoyDialog ships={ships} date={date} data={data} notify={notify} initialKey={nkOpen} onClose={() => setNkOpen(false)} onApply={canEdit ? applyNakladnoy : null} />}
             </div>
           </div>
 

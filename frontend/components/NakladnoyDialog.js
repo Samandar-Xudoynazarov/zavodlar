@@ -8,6 +8,7 @@ import { deliverPdf } from "@/lib/plan-pdf";
 import { cyr, money, buildNakladnoyPdf, nextNo } from "@/lib/nakladnoy-pdf";
 import Icon from "./Icon";
 import { fileBase64 } from "@/lib/finance-files";
+import { groupShipments, defaultTripKey, rowsToReplace, NEW_TRIP } from "@/lib/nakladnoy-ship";
 
 const KEY = () => `pto.nakl:${getFactory()}`; // har zavod uchun alohida — { lastNo, sentBy, signature, drivers: { mashina: FIO }, copies, showSum }
 const num = (v) => +String(v ?? "").replace(/\s/g, "").replace(",", ".") || 0;
@@ -16,27 +17,16 @@ const num = (v) => +String(v ?? "").replace(/\s/g, "").replace(",", ".") || 0;
  * Накладная: kunlik hisobotdagi jo'natishlardan (bitta mashina + bitta qabul qiluvchi = bitta накладная).
  * ships — joriy jadvaldagi jo'natish qatorlari (saqlanmagan bo'lsa ham), date — hisobot sanasi.
  */
-export default function NakladnoyDialog({ ships, date, data, notify, onClose, onApply }) {
+export default function NakladnoyDialog({ ships, date, data, notify, onClose, onApply, initialKey }) {
   const t = useT();
   const { prods, mats, orders } = data;
   const ref = useRef(null);
   const saved = useMemo(() => lsGet(KEY(), {}), []);
 
   // jo'natishlarni guruhlash: mashina + qayerga/buyurtmachi
-  const groups = useMemo(() => {
-    const m = new Map();
-    ships.forEach((s, idx) => {
-      if (!s.productId || !(num(s.qty) > 0)) return;
-      const o = orders.find((x) => x.id === s.orderId);
-      const k = `${(s.vehicle || "").replace(/\s+/g, "").toUpperCase()}|${(s.customer || o?.customer || "").trim().toLowerCase()}`;
-      if (!m.has(k)) m.set(k, { key: k, vehicle: s.vehicle || "", customer: s.customer || "", order: o || null, lines: [] });
-      const g = m.get(k);
-      g.order ||= o || null;
-      g.lines.push({ ...s, order: o, idx }); // idx — kunlik hisobotdagi jo'natish qatori
-    });
-    return [...m.values()];
-  }, [ships, orders]);
-  const [gk, setGk] = useState(groups[0]?.key || "");
+  const groups = useMemo(() => groupShipments(ships, orders), [ships, orders]);
+  // накладнаяsi yo'q birinchi mashina, hammasida bo'lsa — «Yangi mashina» (avval doim 1-mashina ochilardi)
+  const [gk, setGk] = useState(() => (initialKey === NEW_TRIP || groups.some((x) => x.key === initialKey) ? initialKey : defaultTripKey(groups)));
   const [f, setF] = useState(null);
   const [busy, setBusy] = useState(false);
   const [sigOpen, setSigOpen] = useState(false);
@@ -146,175 +136,184 @@ export default function NakladnoyDialog({ ships, date, data, notify, onClose, on
     }
     if (!rows.length) return notify("Jo'natishga qo'shiladigan mahsulot yo'q (katalogdagi marka tanlanmagan)");
     const g = groups.find((x) => x.key === gk);
-    await onApply(rows, g ? g.lines.map((l) => l.idx) : [], { id: dispatchId, number: f.num, date: f.date, receiver: f.receiver || f.place || '', vehicle: f.car || '', name: 'Nakladnaya_' + f.num.replace(/[^\w-]+/g,'_') + '.pdf', contentBase64: await fileBase64(blob) });
+    await onApply(rows, rowsToReplace(g, f.car), { id: dispatchId, number: f.num, date: f.date, receiver: f.receiver || f.place || '', vehicle: f.car || '', name: 'Nakladnaya_' + f.num.replace(/[^\w-]+/g,'_') + '.pdf', contentBase64: await fileBase64(blob) });
     if (skipped.length) notify(tr("Katalogda topilmadi, jo'natishga qo'shilmadi: {l}", { l: skipped.join(", ") }));
     ref.current?.close();
   }
 
+  const g = groups.find((x) => x.key === gk);
   return (
     <dialog ref={ref} className="wide-dlg nk-dlg" onClose={onClose} onCancel={onClose}>
       <form method="dialog" onSubmit={(e) => e.preventDefault()}>
         <div className="nk-h">
-          <h2>{t("Накладная")}</h2>
-          <span className="muted">{t("{d} kungi jo'natish", { d: fmtDate(date) })}</span>
+          <h2>{t("Накладная")} № {f.num || "—"}</h2>
+          <span className="muted">{fmtDate(f.date)}</span>
+          <button type="button" className="mp-x" aria-label={t("Yopish")} onClick={() => ref.current?.close()}>
+            ×
+          </button>
         </div>
 
-        {!groups.length && <p className="notice">{t("Bu kunda jo'natish yozilmagan. «Договор №» ni tanlang, keyin «Наименование» katagini bosing — shu shartnomadagi mahsulot kodlari chiqadi. Soni, summa va ob'ektni o'zingiz yozasiz.")}</p>}
-        {groups.length > 1 && (
-          <div className="field">
-            <span className="lbl">{t("Qaysi jo'natish (mashina)")}</span>
-            <div className="chips">
-              {groups.map((g) => (
-                <button key={g.key} type="button" className="chip" aria-pressed={g.key === gk} onClick={() => setGk(g.key)}>
-                  {g.vehicle || t("mashinasiz")} · {g.customer || g.order?.customer || "—"} · {g.lines.length} {t("mahsulot")}
+        <div className="nk-body">
+          <section className="nk-step">
+            <h3><i>1</i>{t("Mashina")}</h3>
+            {groups.length > 0 ? (
+              <div className="chips" role="group" aria-label={t("Qaysi jo'natish (mashina)")}>
+                {groups.map((x) => (
+                  <button key={x.key} type="button" className="chip" aria-pressed={x.key === gk} onClick={() => setGk(x.key)}>
+                    {x.vehicle || t("mashinasiz")} · {x.customer || x.order?.customer || "—"}
+                    {x.dispatchNo ? ` ✓ № ${x.dispatchNo}` : ` · ${x.lines.length} ${t("mahsulot")}`}
+                  </button>
+                ))}
+                <button type="button" className="chip" aria-pressed={gk === NEW_TRIP} onClick={() => setGk(NEW_TRIP)}>
+                  + {t("Yangi mashina")}
                 </button>
+              </div>
+            ) : (
+              <p className="notice">{t("Bu kunda jo'natish yozilmagan. «Договор №» ni tanlang, keyin «Наименование» katagini bosing — shu shartnomadagi mahsulot kodlari chiqadi. Soni, summa va ob'ektni o'zingiz yozasiz.")}</p>
+            )}
+            {g && g.dispatchNo && <p className="hint">{t("Bu mashinaning накладнаяsi bor — PDF qayta tayyorlansa, shu mashina qatorlari yangilanadi.")}</p>}
+            <div className="form-grid nk-grid">
+              <div className="field">
+                <label htmlFor="nk-car">{t("Автомобиль")}</label>
+                <input id="nk-car" value={f.car} onChange={set("car")} placeholder="75 X 023 RA" />
+              </div>
+              <div className="field">
+                <label htmlFor="nk-drv">{t("Водитель (ФИО)")}</label>
+                <input id="nk-drv" value={f.driver} onChange={set("driver")} />
+              </div>
+            </div>
+          </section>
+
+          <section className="nk-step">
+            <h3><i>2</i>{t("Qayerga")}</h3>
+            <div className="form-grid nk-grid">
+              <div className="field">
+                <label htmlFor="nk-contract">{t("Договор №")}</label>
+                <input id="nk-contract" list="nk-contracts" value={f.contract} onChange={onContract} placeholder={t("tanlang yoki yozing")} autoComplete="off" />
+                <datalist id="nk-contracts">
+                  {contracts.map((o) => (
+                    <option key={o.id} value={o.contractNo}>
+                      №{o.no} {show(o.customer)}
+                    </option>
+                  ))}
+                </datalist>
+              </div>
+              <div className="field span2">
+                <label htmlFor="nk-recv">{t("Получатель / Объект")}</label>
+                <input id="nk-recv" value={f.receiver} onChange={set("receiver")} />
+              </div>
+            </div>
+          </section>
+
+          <section className="nk-step">
+            <h3><i>3</i>{t("Mahsulotlar")}</h3>
+            <div className="nk-rows">
+              <div className="nk-row h" aria-hidden="true">
+                <span className="i">№</span>
+                <span>{t("Наименование")}</span>
+                <span>{t("Ед.изм")}</span>
+                <span className="n">{t("Кол-во")}</span>
+                <span className="n">{t("Сумма")}</span>
+                <span />
+              </div>
+              {f.items.map((it, i) => (
+                <div className="nk-row" key={i}>
+                  <span className="i">{i + 1}</span>
+                  <CodePicker
+                    value={it.name}
+                    codes={codes}
+                    hint={order ? t("«{c}» shartnomasidagi mahsulotlar", { c: order.contractNo }) : t("Katalogdagi mahsulotlar")}
+                    onChange={(v, id) => setF((x) => ({ ...x, items: x.items.map((r, j) => (j === i ? { ...r, name: v, productId: id ?? "" } : r)) }))}
+                  />
+                  <input className="u" value={it.unit} onChange={(e) => setItem(i, "unit", e.target.value)} aria-label={t("Ед.изм")} />
+                  <input className="n" inputMode="decimal" value={it.qty} onChange={(e) => setItem(i, "qty", e.target.value)} aria-label={t("Кол-во")} placeholder={t("Soni")} />
+                  <span className="s">
+                    <input className="n" value={it.sum} onChange={(e) => setItem(i, "sum", e.target.value)} aria-label={t("Сумма")} placeholder={t("Сумма")} disabled={!f.showSum} />
+                  </span>
+                  <button type="button" className="mp-x x" title={t("Qatorni o'chirish")} onClick={() => setF((x) => ({ ...x, items: x.items.filter((_, j) => j !== i) }))}>
+                    ×
+                  </button>
+                </div>
               ))}
             </div>
-          </div>
-        )}
-
-        <div className="form-grid nk-grid">
-          <div className="field">
-            <label htmlFor="nk-num">{t("Накладная №")}</label>
-            <input id="nk-num" value={f.num} onChange={set("num")} />
-          </div>
-          <div className="field">
-            <label htmlFor="nk-date">{t("Дата отправки")}</label>
-            <input id="nk-date" type="date" value={f.date} onChange={set("date")} />
-          </div>
-          <div className="field">
-            <label htmlFor="nk-contract">{t("Договор №")}</label>
-            <input id="nk-contract" list="nk-contracts" value={f.contract} onChange={onContract} placeholder={t("tanlang yoki yozing")} autoComplete="off" />
-            <datalist id="nk-contracts">
-              {contracts.map((o) => (
-                <option key={o.id} value={o.contractNo}>
-                  №{o.no} {show(o.customer)}
-                </option>
-              ))}
-            </datalist>
-          </div>
-          <div className="field span2">
-            <label htmlFor="nk-sender">{t("Отправитель")}</label>
-            <input id="nk-sender" value={f.sender} onChange={set("sender")} />
-          </div>
-          <div className="field span2">
-            <label htmlFor="nk-recv">{t("Получатель / Объект")}</label>
-            <input id="nk-recv" value={f.receiver} onChange={set("receiver")} />
-          </div>
-        </div>
-
-        <div className="tbl-wrap">
-          <table className="edit nk-items no-rt">
-            <thead>
-              <tr>
-                <th>№</th>
-                <th>{t("Наименование")}</th>
-                <th>{t("Ед.изм")}</th>
-                <th className="n">{t("Кол-во")}</th>
-                <th className="n">{t("Сумма")}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {f.items.map((it, i) => (
-                <tr key={i}>
-                  <td className="num muted">{i + 1}</td>
-                  <td className="wide">
-                    <CodePicker
-                      value={it.name}
-                      codes={codes}
-                      hint={order ? t("«{c}» shartnomasidagi mahsulotlar", { c: order.contractNo }) : t("Katalogdagi mahsulotlar")}
-                      onChange={(v, id) => setF((x) => ({ ...x, items: x.items.map((r, j) => (j === i ? { ...r, name: v, productId: id ?? "" } : r)) }))}
-                    />
-                  </td>
-                  <td>
-                    <input value={it.unit} onChange={(e) => setItem(i, "unit", e.target.value)} aria-label={t("Ед.изм")} style={{ width: 64 }} />
-                  </td>
-                  <td className="n">
-                    <input inputMode="decimal" value={it.qty} onChange={(e) => setItem(i, "qty", e.target.value)} aria-label={t("Кол-во")} />
-                  </td>
-                  <td className="n">
-                    <input value={it.sum} onChange={(e) => setItem(i, "sum", e.target.value)} aria-label={t("Сумма")} disabled={!f.showSum} />
-                  </td>
-                  <td>
-                    <button type="button" className="mp-x" title={t("Qatorni o'chirish")} onClick={() => setF((x) => ({ ...x, items: x.items.filter((_, j) => j !== i) }))}>
-                      ×
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td />
-                <td>
-                  <button type="button" className="btn sm" onClick={() => setF((x) => ({ ...x, items: [...x.items, blank()] }))}>
-                    <Icon name="plus" size={14} /> {t("Qator")}
-                  </button>
-                </td>
-                <td className="n">{t("Jami")}</td>
-                <td className="n">{totalQty || ""}</td>
-                <td className="n">{f.showSum && total ? money(total) : ""}</td>
-                <td />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={f.showSum} onChange={(e) => setF((x) => ({ ...x, showSum: e.target.checked }))} />
-          {t("Summa ustunini PDF'ga chiqarish")}
-        </label>
-        {onApply && (
-          <label className="check">
-            <input type="checkbox" checked={f.toShip} onChange={(e) => setF((x) => ({ ...x, toShip: e.target.checked }))} />
-            {groups.find((x) => x.key === gk)
-              ? t("PDF tayyorlanganda shu jo'natish qatorlarini накладнаяdagidek yangilash va kunni saqlash")
-              : t("PDF tayyorlanganda mahsulotlarni shu kunning jo'natishiga qo'shish va kunni saqlash")}
-          </label>
-        )}
-
-        <div className="form-grid nk-grid">
-          <div className="field">
-            <label htmlFor="nk-sent">{t("Отправил (ФИО)")}</label>
-            <input id="nk-sent" value={f.sentBy} onChange={set("sentBy")} />
-          </div>
-          <div className="field">
-            <span className="lbl">{t("Imzo")}</span>
-            <div className="nk-sig">
-              {f.signature ? <img src={f.signature} alt={t("Imzo")} /> : <span className="muted">{t("imzosiz")}</span>}
-              <button type="button" className="btn sm" onClick={() => setSigOpen(true)}>
-                <Icon name="edit" size={14} /> {t(f.signature ? "Qayta chizish" : "Imzo chizish")}
+            <div className="nk-tot">
+              <button type="button" className="btn sm" onClick={() => setF((x) => ({ ...x, items: [...x.items, blank()] }))}>
+                <Icon name="plus" size={14} /> {t("Mahsulot")}
               </button>
-              {f.signature && (
-                <button type="button" className="mp-x" title={t("Imzoni olib tashlash")} onClick={() => setF((x) => ({ ...x, signature: "" }))}>
-                  ×
-                </button>
+              <b>
+                {t("Jami")}: {totalQty || 0}
+                {f.showSum && total ? ` · ${money(total)}` : ""}
+              </b>
+            </div>
+          </section>
+
+          <section className="nk-step">
+            <h3><i>4</i>{t("Imzo va sozlamalar")}</h3>
+            <div className="nk-opts">
+              <label className="check">
+                <input type="checkbox" checked={f.showSum} onChange={(e) => setF((x) => ({ ...x, showSum: e.target.checked }))} />
+                {t("Summa ustunini PDF'ga chiqarish")}
+              </label>
+              {onApply && (
+                <label className="check">
+                  <input type="checkbox" checked={f.toShip} onChange={(e) => setF((x) => ({ ...x, toShip: e.target.checked }))} />
+                  {g && rowsToReplace(g, f.car).length
+                    ? t("PDF tayyorlanganda shu mashina qatorlarini накладнаяdagidek yangilash va kunni saqlash")
+                    : t("PDF tayyorlanganda yangi mashina sifatida jo'natishga qo'shish va kunni saqlash")}
+                </label>
               )}
             </div>
-          </div>
-          <div className="field">
-            <label htmlFor="nk-drv">{t("Водитель (ФИО)")}</label>
-            <input id="nk-drv" value={f.driver} onChange={set("driver")} />
-          </div>
-          <div className="field">
-            <label htmlFor="nk-car">{t("Автомобиль")}</label>
-            <input id="nk-car" value={f.car} onChange={set("car")} />
-          </div>
-          <div className="field">
-            <label htmlFor="nk-recb">{t("Получил (ФИО)")}</label>
-            <input id="nk-recb" value={f.receivedBy} onChange={set("receivedBy")} />
-          </div>
-          <div className="field">
-            <span className="lbl">{t("Nusxalar")}</span>
-            <div className="unit-seg">
-              <button type="button" aria-pressed={f.copies === 2} onClick={() => setF((x) => ({ ...x, copies: 2 }))}>
-                {t("Ikkita (albom)")}
-              </button>
-              <button type="button" aria-pressed={f.copies === 1} onClick={() => setF((x) => ({ ...x, copies: 1 }))}>
-                {t("Bitta (A4)")}
-              </button>
-            </div>
-          </div>
+            <details className="nk-more">
+              <summary>{t("Qo'shimcha: raqam, sana, Отправитель, imzo, Получил, nusxalar")}</summary>
+              <div className="form-grid nk-grid">
+                <div className="field">
+                  <label htmlFor="nk-num">{t("Накладная №")}</label>
+                  <input id="nk-num" value={f.num} onChange={set("num")} />
+                </div>
+                <div className="field">
+                  <label htmlFor="nk-date">{t("Дата отправки")}</label>
+                  <input id="nk-date" type="date" value={f.date} onChange={set("date")} />
+                </div>
+                <div className="field">
+                  <label htmlFor="nk-sender">{t("Отправитель")}</label>
+                  <input id="nk-sender" value={f.sender} onChange={set("sender")} />
+                </div>
+                <div className="field">
+                  <label htmlFor="nk-sent">{t("Отправил (ФИО)")}</label>
+                  <input id="nk-sent" value={f.sentBy} onChange={set("sentBy")} />
+                </div>
+                <div className="field">
+                  <span className="lbl">{t("Imzo")}</span>
+                  <div className="nk-sig">
+                    {f.signature ? <img src={f.signature} alt={t("Imzo")} /> : <span className="muted">{t("imzosiz")}</span>}
+                    <button type="button" className="btn sm" onClick={() => setSigOpen(true)}>
+                      <Icon name="edit" size={14} /> {t(f.signature ? "Qayta chizish" : "Imzo chizish")}
+                    </button>
+                    {f.signature && (
+                      <button type="button" className="mp-x" title={t("Imzoni olib tashlash")} onClick={() => setF((x) => ({ ...x, signature: "" }))}>
+                        ×
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="field">
+                  <label htmlFor="nk-recb">{t("Получил (ФИО)")}</label>
+                  <input id="nk-recb" value={f.receivedBy} onChange={set("receivedBy")} />
+                </div>
+                <div className="field">
+                  <span className="lbl">{t("Nusxalar")}</span>
+                  <div className="unit-seg">
+                    <button type="button" aria-pressed={f.copies === 2} onClick={() => setF((x) => ({ ...x, copies: 2 }))}>
+                      {t("Ikkita (albom)")}
+                    </button>
+                    <button type="button" aria-pressed={f.copies === 1} onClick={() => setF((x) => ({ ...x, copies: 1 }))}>
+                      {t("Bitta (A4)")}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </details>
+          </section>
         </div>
 
         <div className="dlg-actions">
@@ -325,7 +324,7 @@ export default function NakladnoyDialog({ ships, date, data, notify, onClose, on
             <Icon name="share" /> {t("Ulashish")}
           </button>
           <button type="button" className="btn primary" disabled={busy} onClick={() => make(false)}>
-            <Icon name="download" /> {busy ? t("Tayyorlanmoqda…") : t("PDF yuklab olish")}
+            <Icon name="download" /> {busy ? t("Tayyorlanmoqda…") : onApply && f.toShip ? t("PDF va saqlash") : t("PDF yuklab olish")}
           </button>
         </div>
       </form>
