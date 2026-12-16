@@ -81,7 +81,14 @@ r.get('/', async (req, res) => {
   const withCost = (x) => ({ ...x, cost: costs.get((x.orderId || '') + '|' + x.tripKey) || null });
   const orders = all.orders.map((o) => ({ id: o.id, no: o.no, contractNo: o.contractNo || '', customer: o.customer, date: o.date, status: o.status, rows: ships.filter((s) => s.orderId === o.id).map(withCost) })).filter((o) => o.rows.length);
   const unlinked = ships.filter((s) => !s.orderId).map(withCost);
-  const incoming = all.incoming.map(incomingOut);
+  // katalog mahsuloti tanlanmagan eski Приход qatorlari: nomi katalogdagi kodga aniq mos kelsa — shu mahsulot deb olinadi
+  const byCode = new Map();
+  for (const p of all.products.values()) { const k = normCode(p.code); if (k) byCode.set(k, byCode.has(k) ? null : String(p.id)); }
+  const incoming = all.incoming.map((i) => {
+    const x = incomingOut(i);
+    if (!x.productId) { const id = byCode.get(normCode(x.product)); if (id) { x.productId = id; x.autoProduct = true; } }
+    return x;
+  });
   res.json({ orders, unlinked, incoming, resale: resaleSummary(incoming, ships, all.products), products: [...all.products.values()].map((p) => ({ id: p.id, code: p.code })).sort((a, b) => String(a.code).localeCompare(String(b.code))) });
 });
 

@@ -24,6 +24,11 @@ export default function ShipmentTrips({ ships, orders, activeOrders, products, c
     const ids = new Set(t.lines.map((l) => l.idx));
     updateShips((rows) => rows.map((r, j) => (ids.has(j) ? { ...r, ...patch, dispatchId: null, dispatchNo: "" } : r)));
   };
+  // «Prixod» belgisi PDF'da chiqmaydi — накладнаяsi bor mashinada ham накладнаяni buzmasdan o'zgartiriladi
+  const setResale = (t, on) => {
+    const ids = new Set(t.lines.map((l) => l.idx));
+    updateShips((rows) => rows.map((r, j) => (ids.has(j) ? { ...r, resale: on } : r)));
+  };
   const removeTrip = (t) => {
     const msg = t.dispatchId
       ? tr("{c} mashinasi (накладная № {n}) jo'natishdan o'chirilsinmi? Kunni saqlashni unutmang.", { c: t.vehicle || "—", n: t.dispatchNo })
@@ -71,10 +76,10 @@ export default function ShipmentTrips({ ships, orders, activeOrders, products, c
                 )}
                 {orderNames && <small>{orderNames}</small>}
               </div>
-              {t.resale && <span className="trip-badge rs" title={tr("Boshqa zavoddan olingan: buyurtmadan ayiriladi, omborimizga tegmaydi")}>{tr("Prixod")}</span>}
-              {editHead && (
-                <label className="trip-rs no-print" title={tr("Boshqa zavoddan olingan: buyurtmadan ayiriladi, omborimizga tegmaydi")}>
-                  <input type="checkbox" checked={!!t.resale} onChange={(e) => setTrip(t, { resale: e.target.checked })} /> {tr("Prixod")}
+              {!canEdit && t.resale && <span className="trip-badge rs" title={tr("Boshqa zavoddan olingan: buyurtmadan ayiriladi, omborimizga tegmaydi")}>{tr("Prixod")}</span>}
+              {canEdit && (
+                <label className={`trip-rs no-print${t.resale ? " on" : ""}`} title={tr("Boshqa zavoddan olingan: buyurtmadan ayiriladi, omborimizga tegmaydi")}>
+                  <input type="checkbox" checked={!!t.resale} onChange={(e) => setResale(t, e.target.checked)} /> {tr("Prixod")}
                 </label>
               )}
               <span className={`trip-badge ${done ? "ok" : "w"}`}>

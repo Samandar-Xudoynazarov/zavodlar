@@ -213,7 +213,7 @@ export default function DayTab({ data, notify, onSaved, onDirtyChange, version }
         materials: Object.entries(matIn).map(([materialId, v]) => ({ materialId, sarf: num(v?.sarf), kirim: num(v?.kirim) })),
         shipments: shipRows
           .filter((r) => r.productId && num(r.qty) > 0)
-          .map((r) => ({ productId: r.productId, qty: num(r.qty), customer: r.customer || "", vehicle: r.vehicle || "", orderId: r.orderId || null, dispatchId: r.dispatchId || null, dispatchNo: r.dispatchNo || "" })),
+          .map((r) => ({ productId: r.productId, qty: num(r.qty), customer: r.customer || "", vehicle: r.vehicle || "", orderId: r.orderId || null, dispatchId: r.dispatchId || null, dispatchNo: r.dispatchNo || "", resale: !!r.resale })),
       };
       if (dispatchDocument) body.dispatchDocument = dispatchDocument;
       body.baseVersion=review.version;

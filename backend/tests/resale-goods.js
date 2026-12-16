@@ -51,9 +51,14 @@ try {
  assert.equal(stock.products[buy.id]?.end||0,0);
  assert.equal(stockReport({},[{date,shipments:[{productId:'x',qty:5,resale:true},{productId:'x',qty:2}]}],date,date).products.x.shipped,2);
 
- // 4) saqlangan накладнаяdagi belgini o'zgartirib bo'lmaydi (PDF bilan mos bo'lishi kerak)
+ // 4) belgi PDF'da chiqmaydi: накладнаяsi bor jo'natishda ham keyin qo'yish/olib tashlash mumkin, накладная saqlanib qoladi
  res=await call('/days/'+date,'PUT',{shipments:[ownShip,{...rsShip,resale:false}]},pto);
- assert.equal(res.status,400,'накладная prixod deb saqlangan — belgisini olib tashlab bo‘lmaydi');
+ assert.equal(res.status,200,JSON.stringify(res.body));
+ assert.equal((await one('SELECT shipments FROM days WHERE factory_id=$1 AND date=$2',[f.id,date])).shipments[1].resale,false);
+ res=await call('/days/'+date,'PUT',{shipments:[ownShip,rsShip]},pto);
+ assert.equal(res.status,200,JSON.stringify(res.body));
+ const again=(await one('SELECT shipments FROM days WHERE factory_id=$1 AND date=$2',[f.id,date])).shipments[1];
+ assert.equal(again.resale,true);assert.equal(again.dispatchId,d2,'накладная bog‘lanishi saqlanadi');
  // usta jo'natishni o'zgartira olmaydi (avvalgidek)
  res=await call('/days/'+date,'PUT',{shipments:[]},usta);assert.equal(res.status,200);
  assert.equal((await one('SELECT jsonb_array_length(shipments) AS n FROM days WHERE factory_id=$1 AND date=$2',[f.id,date])).n,2);
@@ -70,6 +75,12 @@ try {
  assert.equal(list.orders[0].rows.find(r=>r.productId===buy.id).resale,true);
  assert.equal(list.orders[0].rows.find(r=>r.productId===own.id).resale,false);
  assert.ok(list.products.some(p=>p.id===buy.id));
+ // katalog tanlanmagan eski qator: nomi kodga mos kelsa — avtomatik shu mahsulot
+ await one("INSERT INTO logistics_incoming(factory_id,date,product,qty) VALUES($1,'2026-11-20','ар 5',2)",[f.id]);
+ const auto=(await call('/finance/logistics')).body;
+ const old=auto.incoming.find(x=>x.product==='ар 5');assert.equal(old.productId,buy.id);assert.equal(old.autoProduct,true);
+ assert.equal(auto.resale.find(x=>x.productId===buy.id).inQty,42);
+ await one("DELETE FROM logistics_incoming WHERE product='ар 5'");
  // tahrirlash
  const inc=list.incoming[0];
  res=await call('/finance/logistics/incoming/'+inc.id,'PUT',{...inc,price:260});assert.equal(res.status,200);assert.equal(+res.body.price,260);

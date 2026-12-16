@@ -33,7 +33,7 @@ export async function archiveDispatch(c,req,date,shipments,input) {
   if(docs.length!==ids.length)throw new ValidationError('Накладная topilmadi yoki boshqa zavodga tegishli');
   for(const s of shipments)if(s.dispatchId){const d=docs.find(d=>d.id===s.dispatchId);if(d.date!==date)throw new ValidationError('Накладная sanasi mos emas');
    const remaining=d._remaining||(d._remaining=[...(d.payload.shipments||[])]);
-   const idx=remaining.findIndex(x=>x.productId===s.productId&&+x.qty===+s.qty&&(x.orderId||null)===(s.orderId||null)&&(x.customer||'')===(s.customer||'')&&(x.vehicle||'')===(s.vehicle||'')&&!!x.resale===!!s.resale);
+   const idx=remaining.findIndex(x=>x.productId===s.productId&&+x.qty===+s.qty&&(x.orderId||null)===(s.orderId||null)&&(x.customer||'')===(s.customer||'')&&(x.vehicle||'')===(s.vehicle||''));
    if(idx<0)throw new ValidationError('Jo‘natish tafsilotlari saqlangan накладнаяga mos emas. Yangi накладная tayyorlang');remaining.splice(idx,1);s.dispatchNo=d.number;}
  }
 }
