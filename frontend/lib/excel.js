@@ -32,7 +32,8 @@ export function dayFigures(day, matStart, prodStart) {
   const sarf = sum(day?.materials, { id: "materialId", q: "sarf" });
   const kirim = sum(day?.materials, { id: "materialId", q: "kirim" });
   const fact = sum(day?.production, { id: "productId", q: "fact" });
-  const shipped = sum(day?.shipments, { id: "productId", q: "qty" });
+  // prixod tovar (resale) bizning omborimizdan chiqmaydi — qoldiq varag'iga kirmaydi
+  const shipped = sum((day?.shipments || []).filter((l) => !l.resale), { id: "productId", q: "qty" });
   const matEnd = new Map();
   const ids = new Set([...matStart.keys(), ...sarf.keys(), ...kirim.keys()]);
   for (const id of ids) matEnd.set(id, (matStart.get(id) || 0) - (sarf.get(id) || 0) + (kirim.get(id) || 0));
@@ -60,7 +61,7 @@ function shipmentLines(shipments, prods) {
     const key = `${s.customer || ""}|${s.vehicle || ""}`;
     let g = groups.find((x) => x.key === key);
     if (!g) groups.push((g = { key, customer: s.customer || "", vehicle: s.vehicle || "", items: [] }));
-    g.items.push({ name: prods.get(s.productId)?.code || "?", qty: s.qty });
+    g.items.push({ name: (prods.get(s.productId)?.code || "?") + (s.resale ? " (приход)" : ""), qty: s.qty });
   }
   const lines = [];
   for (const g of groups) for (let i = 0; i < g.items.length; i += 2) lines.push({ customer: g.customer, vehicle: g.vehicle, items: g.items.slice(i, i + 2) });

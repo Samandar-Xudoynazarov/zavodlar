@@ -51,3 +51,18 @@ test("3 ta mashina ketma-ket kiritiladi", () => {
   assert.equal(ships.length, 3);
   assert.equal(groupShipments(ships).length, 3);
 });
+
+test("prixod tovar xuddi shu mashinada bo'lsa ham alohida guruh (alohida накладная)", () => {
+  const rows = [...truck2, { productId: "p9", qty: "5", vehicle: "75 K 960 QA", customer: "Samarqand", resale: true }];
+  const groups = groupShipments(rows);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups.map((g) => g.resale), [false, true]);
+});
+
+test("o'z mahsulotimiz mashinasi tanlanib prixod накладная yozilsa, eski qatorlar o'chmaydi", () => {
+  const [g] = groupShipments(truck2);
+  assert.deepEqual(rowsToReplace(g, "75 K 960 QA", true), []);
+  assert.deepEqual(rowsToReplace(g, "75 K 960 QA", false), [0]);
+  const [r] = groupShipments([{ ...truck2[0], resale: true }]);
+  assert.deepEqual(rowsToReplace(r, "75 K 960 QA"), [0], "prixod mashinasi qayta tayyorlansa — almashtiriladi");
+});

@@ -29,6 +29,7 @@ export default function LogisticsTab({notify}) {
   return list.map(o=>{const rows=!s||matches(o.title+' '+(o.customer||''),s)?o.rows:o.rows.filter(r=>matches([r.code,r.place,r.dispatchNo,r.vehicle,fmtDate(r.date)].join(' '),s));return {...o,rows,trips:groupTrips(rows)};}).filter(o=>o.rows.length);
  },[data,s]);
  const totals=useMemo(()=>{let trips=0,sum=0,noPdf=0;for(const o of orders){trips+=o.trips.length;sum+=tripCost(o.trips);noPdf+=o.rows.filter(r=>!r.pdf).length;}return {trips,sum,noPdf};},[orders]);
+ const prodCode=useMemo(()=>new Map((data?.products||[]).map(p=>[p.id,p.code])),[data]);
  const toggle=k=>setOpen(x=>{const n=new Set(x);n.has(k)?n.delete(k):n.add(k);return n;});
 
  async function exportExcel(){
@@ -72,14 +73,15 @@ export default function LogisticsTab({notify}) {
   {error&&<p className="err" role="alert">{error}</p>}{!data&&!error&&<p className="loading">Yuklanmoqda…</p>}
   {data&&<>
    <div className="finance-kpis"><div><span>Reyslar</span><strong>{fmtN(totals.trips)}</strong></div><div><span>Logistika summasi</span><strong>{fmt(totals.sum)} so‘m</strong></div><div><span>PDF yo‘q jo‘natmalar</span><strong>{fmtN(totals.noPdf)}</strong></div></div>
+   <ResaleStock rows={data.resale||[]} open={open.has('rs')} onToggle={()=>toggle('rs')}/>
    <section className="card" style={{marginTop:12}}>
     <div className="bar"><div className="l"><button className="linkbtn" onClick={()=>toggle('in')}><h3 style={{margin:0}}>{open.has('in')?'▾':'▸'} Приход (boshqa zavoddan kelgan) · {data.incoming.length} qator · {fmt(incomingCost(data.incoming))} so‘m</h3></button></div>
-     <div className="r">{open.has('in')&&!inForm&&<button className="btn" onClick={()=>setInForm({date:today(),product:'',unit:'Шт',qty:'',source:'',dispatchNo:'',vehicle:'',amount:''})}>+ Qo‘shish</button>}</div></div>
+     <div className="r">{open.has('in')&&!inForm&&<button className="btn" onClick={()=>setInForm({date:today(),product:'',productId:'',unit:'Шт',qty:'',price:'',source:'',dispatchNo:'',vehicle:'',amount:''})}>+ Qo‘shish</button>}</div></div>
     {open.has('in')&&<>
-     {inForm&&<IncomingForm value={inForm} onCancel={()=>setInForm(null)} onSaved={async()=>{setInForm(null);await load();}} notify={notify}/>}
-     <div className="tbl-wrap"><table><thead><tr>{['Sana','Mahsulot','Soni','Qayerdan','Накладная','Mashina','Logistika',''].map((h,i)=><th key={i}>{h}</th>)}</tr></thead>
-      <tbody>{data.incoming.map(x=><tr key={x.id}><td>{fmtDate(x.date)}</td><td>{x.product}</td><td className="n">{fmtN(x.qty)} {x.unit}</td><td>{x.source}</td><td>{x.dispatchNo&&'№'+x.dispatchNo}</td><td>{x.vehicle}</td><td className="n">{costText(x)}</td>
-       <td style={{whiteSpace:'nowrap'}}><button className="linkbtn" onClick={()=>setInForm({...x,amount:x.own?'Свои':x.amount??''})}>Tahrirlash</button> <button className="linkbtn" onClick={async()=>{if(!window.confirm('O‘chirilsinmi?'))return;try{await api('/finance/logistics/incoming/'+x.id,{method:'DELETE'});await load();}catch(e){notify(e.message);}}}>O‘chirish</button></td></tr>)}</tbody></table></div>
+     {inForm&&<IncomingForm value={inForm} products={data.products||[]} onCancel={()=>setInForm(null)} onSaved={async()=>{setInForm(null);await load();}} notify={notify}/>}
+     <div className="tbl-wrap"><table><thead><tr>{['Sana','Mahsulot','Soni','Narxi (1 dona)','Summa','Qayerdan','Накладная','Mashina','Logistika',''].map((h,i)=><th key={i}>{h}</th>)}</tr></thead>
+      <tbody>{data.incoming.map(x=><tr key={x.id}><td>{fmtDate(x.date)}</td><td>{x.product}{x.productId?<span className="muted"> → {prodCode.get(x.productId)||'?'}</span>:<span className="muted" title="Katalogdagi mahsulot tanlanmagan — qoldiq hisobiga kirmaydi"> · katalogsiz</span>}</td><td className="n">{fmtN(x.qty)} {x.unit}</td><td className="n">{x.price!=null?fmt(x.price):'—'}</td><td className="n">{x.price!=null?fmt(x.price*x.qty):'—'}</td><td>{x.source}</td><td>{x.dispatchNo&&'№'+x.dispatchNo}</td><td>{x.vehicle}</td><td className="n">{costText(x)}</td>
+       <td style={{whiteSpace:'nowrap'}}><button className="linkbtn" onClick={()=>setInForm({...x,productId:x.productId||'',price:x.price??'',amount:x.own?'Свои':x.amount??''})}>Tahrirlash</button> <button className="linkbtn" onClick={async()=>{if(!window.confirm('O‘chirilsinmi?'))return;try{await api('/finance/logistics/incoming/'+x.id,{method:'DELETE'});await load();}catch(e){notify(e.message);}}}>O‘chirish</button></td></tr>)}</tbody></table></div>
      {!data.incoming.length&&<div className="empty">Приход yo‘q.</div>}
     </>}
    </section>
@@ -88,7 +90,7 @@ export default function LogisticsTab({notify}) {
     {isOpen&&<div className="tbl-wrap"><table><thead><tr>{['№','Sana','Mahsulot','Soni','Obyekt','Накладная','Mashina','Logistika','PDF'].map(h=><th key={h}>{h}</th>)}</tr></thead>
      <tbody>{o.trips.map((t,ti)=>t.rows.map((r,ri)=><tr key={r.source+r.ref}>
       {ri===0&&<><td rowSpan={t.rows.length}>{ti+1}</td><td rowSpan={t.rows.length}>{fmtDate(t.first.date)}</td></>}
-      <td>{r.code}</td><td className="n"><strong>{fmtN(r.qty)}</strong></td>
+      <td>{r.code}{r.resale&&<span className="pill st-tayyor" title="Prixod tovar: boshqa zavoddan olingan, omborimizga tegmaydi" style={{marginLeft:6}}>Prixod</span>}</td><td className="n"><strong>{fmtN(r.qty)}</strong></td>
       {ri===0&&<><td rowSpan={t.rows.length}>{t.first.place||'—'}</td><td rowSpan={t.rows.length}>{t.first.dispatchNo?'№'+t.first.dispatchNo:'—'}</td><td rowSpan={t.rows.length}>{t.first.vehicle||'—'}</td>
        <td rowSpan={t.rows.length} className="n"><button className="linkbtn" title="Summani o‘zgartirish" onClick={()=>editCost(o,t)}>{costText(t.first.cost)||'+ summa'}</button></td></>}
       <td>{pdfLink(r)||(o.id?<label className="linkbtn" style={{cursor:'pointer'}}>PDF biriktirish<input type="file" accept="application/pdf" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';attach(o,r,f);}}/></label>:<span className="muted">—</span>)}</td>
@@ -100,20 +102,39 @@ export default function LogisticsTab({notify}) {
  </div>;
 }
 
-function IncomingForm({value,onCancel,onSaved,notify}) {
+// Prixod tovar qoldig'i: kelgan (Приход, katalog mahsuloti bilan) − mijozga jo'natilgan («Prixod» belgili jo'natishlar)
+function ResaleStock({rows,open,onToggle}) {
+ const bought=rows.reduce((s,x)=>s+x.bought,0),cost=rows.reduce((s,x)=>s+(x.shippedCost||0),0);
+ return <section className="card" style={{marginTop:12}}>
+  <button className="linkbtn" style={{textAlign:'left',width:'100%'}} onClick={onToggle}><h3 style={{margin:0}}>{open?'▾':'▸'} Prixod tovar qoldig‘i · {rows.length} mahsulot · sotib olingan {fmt(bought)} so‘m</h3></button>
+  {open&&<>
+   <p className="hint">Boshqa zavoddan olib, mijozga jo‘natilgan mahsulot. Jo‘natish buyurtma qoldig‘idan ayiriladi, lekin bizning ombor va ishlab chiqarishga kirmaydi. Kunlik hisobotda mashina kartasida yoki накладнаяda «Prixod» belgisini qo‘ying; kelgan tovarni pastdagi «Приход» ga katalogdagi mahsulot va narxi bilan yozing.</p>
+   <div className="tbl-wrap"><table><thead><tr>{['Mahsulot','Keldi','Jo‘natildi','Qoldi','O‘rtacha narx','Sotib olingan (so‘m)','Jo‘natilganining tannarxi'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+    <tbody>{rows.map(x=><tr key={x.productId}><td>{x.code}</td><td className="n">{fmtN(x.inQty)}</td><td className="n">{fmtN(x.shipped)}</td><td className={'n'+(x.left<0?' err':'')} title={x.left<0?'Kelganidan ko‘p jo‘natilgan — Приход yozilmagan bo‘lishi mumkin':''}><strong>{fmtN(x.left)}</strong></td><td className="n">{x.avgPrice!=null?fmt(x.avgPrice):'—'}</td><td className="n">{fmt(x.bought)}</td><td className="n">{x.shippedCost!=null?fmt(x.shippedCost):'—'}</td></tr>)}</tbody>
+    {rows.length>0&&<tfoot><tr><th>Jami</th><th/><th/><th/><th/><th className="n">{fmt(bought)}</th><th className="n">{fmt(cost)}</th></tr></tfoot>}</table></div>
+   {!rows.length&&<div className="empty">Hali prixod tovar yo‘q.</div>}
+  </>}
+ </section>;
+}
+
+function IncomingForm({value,products,onCancel,onSaved,notify}) {
  const [f,setF]=useState(value),[busy,setBusy]=useState(false);
  const set=k=>e=>setF(x=>({...x,[k]:e.target.value}));
  async function save(e){
   e.preventDefault();setBusy(true);
   try{const own=/^\s*(свои|o[‘'`]?z)/i.test(String(f.amount)),amount=own||String(f.amount).trim()===''?null:Number(String(f.amount).replace(/[\s,]/g,''));
-   const body={date:f.date,product:f.product,unit:f.unit,qty:Number(f.qty),source:f.source,dispatchNo:String(f.dispatchNo||'').replace(/^№\s*/,''),vehicle:f.vehicle,amount,own};
+   const price=String(f.price??'').trim()===''?null:Number(String(f.price).replace(/[\s,]/g,''));
+   if(price!==null&&!(price>=0))throw new Error('Narxni raqam bilan yozing');
+   const body={date:f.date,product:f.product,productId:f.productId||null,price,unit:f.unit,qty:Number(f.qty),source:f.source,dispatchNo:String(f.dispatchNo||'').replace(/^№\s*/,''),vehicle:f.vehicle,amount,own};
    await api('/finance/logistics/incoming'+(f.id?'/'+f.id:''),{method:f.id?'PUT':'POST',body});await onSaved();
   }catch(err){notify(err.message);}finally{setBusy(false);}
  }
  return <form onSubmit={save} className="finance-form" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))',gap:8,alignItems:'end',margin:'8px 0'}}>
   <label className="field">Sana *<input type="date" required value={f.date} onChange={set('date')}/></label>
   <label className="field">Mahsulot *<input required value={f.product} maxLength={120} onChange={set('product')}/></label>
+  <label className="field">Katalogdagi mahsulot<select value={f.productId||''} onChange={e=>{const id=e.target.value,code=products.find(p=>p.id===id)?.code;setF(x=>({...x,productId:id,product:x.product||code||''}));}}><option value="">— tanlanmagan —</option>{products.map(p=><option key={p.id} value={p.id}>{p.code}</option>)}</select></label>
   <label className="field">Soni *<input type="number" required min="0.001" step="any" value={f.qty} onChange={set('qty')}/></label>
+  <label className="field">Narxi, 1 dona (QQSsiz)<input inputMode="decimal" value={f.price??''} onChange={set('price')}/></label>
   <label className="field">Qayerdan<input value={f.source} maxLength={160} onChange={set('source')}/></label>
   <label className="field">Накладная №<input value={f.dispatchNo} maxLength={80} onChange={set('dispatchNo')}/></label>
   <label className="field">Mashina<input value={f.vehicle} maxLength={40} onChange={set('vehicle')}/></label>

@@ -9,6 +9,7 @@ import { Kpi, Tag, money, short, monthLabel, shiftMonth, useLoad } from "./Finan
 
 const COSTS = [
   ["materials", "Material xaridi", "Shu oyda kirim qilingan material fakturalari"],
+  ["resale", "Prixod tovar xaridi", "Boshqa zavoddan sotib olingan mahsulot (Logistika › Приход, narxi bilan)"],
   ["payroll", "Oylik fondi", "Tasdiqlangan oylik bo‘yicha hisoblangan"],
   ["socialTax", "Ijtimoiy soliq", "Oylik fondidan"],
   ["expenses", "Boshqa xarajatlar", "Kassa va bankda «xarajat» turi bilan kiritilgan"],

@@ -89,3 +89,13 @@ input.trip-plate{width:150px;min-height:0;text-transform:uppercase}
   .nk-dlg .dlg-actions{padding:10px 14px;display:grid;grid-template-columns:auto 1fr 1.4fr;gap:8px}
   .nk-dlg .dlg-actions .btn{justify-content:center}
 }
+
+/* Prixod tovar (boshqa zavoddan olib jo'natilgan): buyurtmadan ayiriladi, omborimizga tegmaydi */
+.trip.resale{border-color:var(--in,var(--accent))}
+.trip.resale .trip-h{background:var(--in-soft,var(--accent-soft))}
+.trip-badge.rs{background:var(--in-soft,var(--accent-soft));color:var(--in,var(--accent));border:1px solid currentColor}
+.trip-rs{display:inline-flex;gap:5px;align-items:center;font-size:12px;font-weight:600;color:var(--ink-2);cursor:pointer;white-space:nowrap}
+.nk-resale{display:flex;align-items:flex-start;gap:9px;margin:10px 0 4px;padding:9px 12px;border:1px dashed var(--line);border-radius:var(--r)}
+.nk-resale span{display:grid;gap:2px}
+.nk-resale small{color:var(--ink-3);font-size:12px;font-weight:400}
+.nk-resale.on{border-style:solid;border-color:var(--in,var(--accent));background:var(--in-soft,var(--accent-soft))}

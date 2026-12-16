@@ -65,6 +65,7 @@ export default function NakladnoyDialog({ ships, date, data, notify, onClose, on
       showSum: saved.showSum !== false,
       signature: saved.signature || "",
       toShip: saved.toShip !== false, // PDF tayyorlanganda mahsulotlarni jo'natishga yozish
+      resale: !!g?.resale, // prixod tovar: boshqa zavoddan olingan — buyurtmadan ayiriladi, bizning omborga tegmaydi
     });
   }, [gk, groups, date, prods, saved, data.settings?.company]);
 
@@ -132,11 +133,11 @@ export default function NakladnoyDialog({ ships, date, data, notify, onClose, on
       }
       // buyurtma — shartnomada shu mahsulot bo'lsa
       const orderId = order && order.items.some((x) => x.productId === pid) ? order.id : "";
-      rows.push({ productId: pid, qty: String(num(it.qty)), customer: f.receiver || f.place || "", vehicle: f.car || "", orderId, dispatchId, dispatchNo: f.num });
+      rows.push({ productId: pid, qty: String(num(it.qty)), customer: f.receiver || f.place || "", vehicle: f.car || "", orderId, dispatchId, dispatchNo: f.num, resale: !!f.resale });
     }
     if (!rows.length) return notify("Jo'natishga qo'shiladigan mahsulot yo'q (katalogdagi marka tanlanmagan)");
     const g = groups.find((x) => x.key === gk);
-    await onApply(rows, rowsToReplace(g, f.car), { id: dispatchId, number: f.num, date: f.date, receiver: f.receiver || f.place || '', vehicle: f.car || '', name: 'Nakladnaya_' + f.num.replace(/[^\w-]+/g,'_') + '.pdf', contentBase64: await fileBase64(blob) });
+    await onApply(rows, rowsToReplace(g, f.car, f.resale), { id: dispatchId, number: f.num, date: f.date, receiver: f.receiver || f.place || '', vehicle: f.car || '', name: 'Nakladnaya_' + f.num.replace(/[^\w-]+/g,'_') + '.pdf', contentBase64: await fileBase64(blob) });
     if (skipped.length) notify(tr("Katalogda topilmadi, jo'natishga qo'shilmadi: {l}", { l: skipped.join(", ") }));
     ref.current?.close();
   }
@@ -160,7 +161,7 @@ export default function NakladnoyDialog({ ships, date, data, notify, onClose, on
               <div className="chips" role="group" aria-label={t("Qaysi jo'natish (mashina)")}>
                 {groups.map((x) => (
                   <button key={x.key} type="button" className="chip" aria-pressed={x.key === gk} onClick={() => setGk(x.key)}>
-                    {x.vehicle || t("mashinasiz")} · {x.customer || x.order?.customer || "—"}
+                    {x.resale ? t("Prixod") + " · " : ""}{x.vehicle || t("mashinasiz")} · {x.customer || x.order?.customer || "—"}
                     {x.dispatchNo ? ` ✓ № ${x.dispatchNo}` : ` · ${x.lines.length} ${t("mahsulot")}`}
                   </button>
                 ))}
@@ -171,6 +172,13 @@ export default function NakladnoyDialog({ ships, date, data, notify, onClose, on
             ) : (
               <p className="notice">{t("Bu kunda jo'natish yozilmagan. «Договор №» ni tanlang, keyin «Наименование» katagini bosing — shu shartnomadagi mahsulot kodlari chiqadi. Soni, summa va ob'ektni o'zingiz yozasiz.")}</p>
             )}
+            <label className={`check nk-resale${f.resale ? " on" : ""}`}>
+              <input type="checkbox" checked={f.resale} onChange={(e) => setF((x) => ({ ...x, resale: e.target.checked }))} />
+              <span>
+                <b>{t("Prixod tovar (boshqa zavoddan olingan)")}</b>
+                <small>{t("Buyurtma qoldig'idan ayiriladi, lekin bizning ombor va ishlab chiqarish hisobiga kirmaydi. Raqam umumiy ketma-ketlikda davom etadi.")}</small>
+              </span>
+            </label>
             {g && g.dispatchNo && <p className="hint">{t("Bu mashinaning накладнаяsi bor — PDF qayta tayyorlansa, shu mashina qatorlari yangilanadi.")}</p>}
             <div className="form-grid nk-grid">
               <div className="field">
@@ -257,7 +265,7 @@ export default function NakladnoyDialog({ ships, date, data, notify, onClose, on
               {onApply && (
                 <label className="check">
                   <input type="checkbox" checked={f.toShip} onChange={(e) => setF((x) => ({ ...x, toShip: e.target.checked }))} />
-                  {g && rowsToReplace(g, f.car).length
+                  {g && rowsToReplace(g, f.car, f.resale).length
                     ? t("PDF tayyorlanganda shu mashina qatorlarini накладнаяdagidek yangilash va kunni saqlash")
                     : t("PDF tayyorlanganda yangi mashina sifatida jo'natishga qo'shish va kunni saqlash")}
                 </label>

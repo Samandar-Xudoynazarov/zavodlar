@@ -9,7 +9,7 @@
  * pmoves:  tayyor mahsulotni brakka chiqarish { date, productId, qty }
  *
  * Material: start + kirim − sarf − chiqim = end
- * Tayyor mahsulot: start + fact − shipped − writeoff + corr = end (corr — marka tuzatishlari, ±) (brak — ishlab chiqarishdagi yaroqsiz, omborga kirmagan; ma'lumot uchun)
+ * Tayyor mahsulot: start + fact − shipped − writeoff + corr = end (shipped — prixod tovarsiz: resale qatorlar omborga tegmaydi) (corr — marka tuzatishlari, ±) (brak — ishlab chiqarishdagi yaroqsiz, omborga kirmagan; ma'lumot uchun)
  *   kirim  = kunlik hisobotdagi kirim + omborchi kirimi (moveIn — alohida ham beriladi)
  *   sarf   = kunlik hisobotdagi ishlab chiqarish sarfi
  *   chiqim = omborchi chiqimi (sex, texnika, shaxsga)
@@ -50,6 +50,7 @@ export function stockReport(opening, days, from, to, moves = [], pmoves = []) {
       } else r.start += +l.fact || 0;
     }
     for (const l of d.shipments || []) {
+      if (l.resale) continue; // prixod tovar bizning omborimizdan chiqmaydi
       const r = p(String(l.productId));
       if (inRange) r.shipped += +l.qty || 0;
       else r.start -= +l.qty || 0;

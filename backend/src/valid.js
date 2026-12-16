@@ -169,6 +169,8 @@ export const shipLines = sub({
   dispatchId: t.id({ nullable: true, default: null }),
   dispatchNo: t.str(80, { default: "" }),
   orderId: t.id({ nullable: true, default: null }),
+  // prixod tovar: boshqa zavoddan sotib olib mijozga jo'natilgan — buyurtma qoldig'ini kamaytiradi, bizning omborga tegmaydi
+  resale: t.bool({ default: false }),
 });
 // buyurtma qatorlari: bitta buyurtmada bir nechta mahsulot — [{ productId, qty, price, shippedBefore }]
 // tekshirish orders.js dagi cleanItems bilan (pto-app bilan bir xil qoidalar)

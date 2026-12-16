@@ -67,7 +67,7 @@ function shipmentRows(all) {
   for (const d of all.days) (d.shipments || []).forEach((s, index) => {
     const doc = s.dispatchId ? all.docs.get(String(s.dispatchId)) : null;
     const dispatchNo = doc?.number || s.dispatchNo || '';
-    out.push({ source: 'day', ref: `${d.date}#${index}`, index, orderId: s.orderId || null, productId: String(s.productId), date: d.date, qty: +s.qty, place: s.customer || '', dispatchNo, vehicle: s.vehicle || '', pdf: doc ? { kind: 'day', id: doc.id } : null });
+    out.push({ source: 'day', ref: `${d.date}#${index}`, index, orderId: s.orderId || null, productId: String(s.productId), date: d.date, qty: +s.qty, place: s.customer || '', dispatchNo, vehicle: s.vehicle || '', resale: !!s.resale, pdf: doc ? { kind: 'day', id: doc.id } : null });
   });
   for (const l of all.legacy) out.push({ source: 'legacy', ref: l.id, orderId: l.orderId, productId: String(l.productId), date: l.date, qty: +l.qty, place: l.receiver || '', dispatchNo: l.dispatchNo || '', vehicle: l.vehicle || '', note: l.note || '', pdf: l.sizeBytes > 0 ? { kind: 'legacy', id: l.id } : null });
   for (const x of out) { x.code = all.products.get(x.productId)?.code || '?'; x.tripKey = tripKey(x.date, x.dispatchNo, x.vehicle); }
@@ -81,8 +81,34 @@ r.get('/', async (req, res) => {
   const withCost = (x) => ({ ...x, cost: costs.get((x.orderId || '') + '|' + x.tripKey) || null });
   const orders = all.orders.map((o) => ({ id: o.id, no: o.no, contractNo: o.contractNo || '', customer: o.customer, date: o.date, status: o.status, rows: ships.filter((s) => s.orderId === o.id).map(withCost) })).filter((o) => o.rows.length);
   const unlinked = ships.filter((s) => !s.orderId).map(withCost);
-  res.json({ orders, unlinked, incoming: all.incoming.map((i) => ({ ...i, qty: +i.qty, amount: i.amount === null ? null : +i.amount })) });
+  const incoming = all.incoming.map(incomingOut);
+  res.json({ orders, unlinked, incoming, resale: resaleSummary(incoming, ships, all.products), products: [...all.products.values()].map((p) => ({ id: p.id, code: p.code })).sort((a, b) => String(a.code).localeCompare(String(b.code))) });
 });
+
+const incomingOut = (i) => ({ ...i, qty: +i.qty, amount: i.amount === null ? null : +i.amount, price: i.price == null ? null : +i.price, productId: i.productId || null });
+
+/**
+ * Prixod tovar qoldig'i (mahsulot bo'yicha): kelgan (Приход, katalog mahsuloti tanlangan) − mijozga jo'natilgan (resale qatorlar).
+ * Sotib olish summasi — narxi kiritilgan kirimlardan; o'rtacha narx jo'natilganining tannarxini hisoblash uchun.
+ */
+export function resaleSummary(incoming, ships, products) {
+  const m = new Map();
+  const get = (pid) => {
+    if (!m.has(pid)) m.set(pid, { productId: pid, code: products.get(pid)?.code || '?', inQty: 0, shipped: 0, left: 0, bought: 0, pricedQty: 0, avgPrice: null, shippedCost: null });
+    return m.get(pid);
+  };
+  for (const i of incoming) if (i.productId) {
+    const x = get(String(i.productId));
+    x.inQty += i.qty;
+    if (i.price != null) { x.bought += i.qty * i.price; x.pricedQty += i.qty; }
+  }
+  for (const s of ships) if (s.resale) get(s.productId).shipped += s.qty;
+  const r2 = (v) => Math.round(v * 100) / 100;
+  return [...m.values()].map((x) => {
+    const avg = x.pricedQty > 0 ? x.bought / x.pricedQty : null;
+    return { ...x, left: x.inQty - x.shipped, bought: r2(x.bought), avgPrice: avg === null ? null : r2(avg), shippedCost: avg === null ? null : r2(avg * x.shipped) };
+  }).sort((a, b) => a.code.localeCompare(b.code));
+}
 
 /* ---------- reys yo'l haqi ---------- */
 const costValue = (b) => {
@@ -119,23 +145,38 @@ function incomingBody(b) {
   if (!(qty > 0) || qty > 1e9) throw new ValidationError('Soni noto‘g‘ri');
   const product = text(b.product, 120);
   if (!product) throw new ValidationError('Mahsulot nomini yozing');
-  return { date: b.date, product, unit: text(b.unit, 20) || 'Шт', qty, source: text(b.source, 160), dispatchNo: text(b.dispatchNo, 80), vehicle: text(b.vehicle, 40), ...costValue(b) };
+  let price = null;
+  if (b.price !== null && b.price !== undefined && b.price !== '') {
+    price = Number(b.price);
+    if (!Number.isFinite(price) || price < 0 || price > 1e12) throw new ValidationError('Sotib olish narxi noto‘g‘ri');
+    price = Math.round(price * 100) / 100;
+  }
+  const productId = b.productId ? String(b.productId).toLowerCase() : null;
+  if (productId && !isId(productId)) throw new ValidationError('Mahsulot topilmadi');
+  return { date: b.date, product, unit: text(b.unit, 20) || 'Шт', qty, source: text(b.source, 160), dispatchNo: text(b.dispatchNo, 80), vehicle: text(b.vehicle, 40), productId, price, ...costValue(b) };
 }
-const insertIncoming = (c, req, v) => one(`INSERT INTO logistics_incoming(factory_id,date,product,unit,qty,source,dispatch_no,vehicle,amount,own,created_by)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`, [req.factoryId, v.date, v.product, v.unit, v.qty, v.source, v.dispatchNo, v.vehicle, v.amount, v.own, actor(req)], c);
+async function checkIncomingProduct(c, req, v) {
+  if (v.productId && !(await one('SELECT 1 AS x FROM products WHERE factory_id=$1 AND id=$2', [req.factoryId, v.productId], c))) throw new ValidationError('Mahsulot topilmadi yoki boshqa zavodga tegishli');
+}
+const insertIncoming = (c, req, v) => one(`INSERT INTO logistics_incoming(factory_id,date,product,unit,qty,source,dispatch_no,vehicle,amount,own,created_by,product_id,price)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`, [req.factoryId, v.date, v.product, v.unit, v.qty, v.source, v.dispatchNo, v.vehicle, v.amount, v.own, actor(req), v.productId || null, v.price ?? null], c);
 r.post('/incoming', async (req, res) => {
   const v = incomingBody(req.body || {});
-  const doc = await tx((c) => insertIncoming(c, req, v));
+  const doc = await tx(async (c) => { await checkIncomingProduct(c, req, v); return insertIncoming(c, req, v); });
   await audit(req, { action: 'create', entity: 'logistics_incoming', entityId: doc.id, label: `Приход ${doc.date} ${doc.product} ${doc.qty}`, after: doc });
   res.status(201).json(doc);
 });
 r.put('/incoming/:id', async (req, res) => {
   if (!isId(req.params.id)) throw new ValidationError('Yozuv topilmadi');
   const v = incomingBody(req.body || {});
-  const before = await one('SELECT * FROM logistics_incoming WHERE factory_id=$1 AND id=$2', [req.factoryId, req.params.id]);
-  if (!before) throw new ConflictError('Yozuv topilmadi');
-  const doc = await one(`UPDATE logistics_incoming SET date=$3,product=$4,unit=$5,qty=$6,source=$7,dispatch_no=$8,vehicle=$9,amount=$10,own=$11 WHERE factory_id=$1 AND id=$2 RETURNING *`,
-    [req.factoryId, req.params.id, v.date, v.product, v.unit, v.qty, v.source, v.dispatchNo, v.vehicle, v.amount, v.own]);
+  const { before, doc } = await tx(async (c) => {
+    await checkIncomingProduct(c, req, v);
+    const before = await one('SELECT * FROM logistics_incoming WHERE factory_id=$1 AND id=$2 FOR UPDATE', [req.factoryId, req.params.id], c);
+    if (!before) throw new ConflictError('Yozuv topilmadi');
+    const doc = await one(`UPDATE logistics_incoming SET date=$3,product=$4,unit=$5,qty=$6,source=$7,dispatch_no=$8,vehicle=$9,amount=$10,own=$11,product_id=$12,price=$13 WHERE factory_id=$1 AND id=$2 RETURNING *`,
+      [req.factoryId, req.params.id, v.date, v.product, v.unit, v.qty, v.source, v.dispatchNo, v.vehicle, v.amount, v.own, v.productId, v.price], c);
+    return { before, doc };
+  });
   await audit(req, { action: 'update', entity: 'logistics_incoming', entityId: doc.id, label: `Приход ${doc.date} ${doc.product}`, before, after: doc });
   res.json(doc);
 });

@@ -32,7 +32,7 @@ export default function ShipmentTrips({ ships, orders, activeOrders, products, c
     const ids = new Set(t.lines.map((l) => l.idx));
     updateShips((rows) => rows.filter((_, j) => !ids.has(j)));
   };
-  const addLine = (t) => updateShips((rows) => [...rows, { ...emptyShip(), vehicle: t.vehicle, customer: t.customer }]);
+  const addLine = (t) => updateShips((rows) => [...rows, { ...emptyShip(), vehicle: t.vehicle, customer: t.customer, resale: !!t.resale }]);
   const orderLabel = (o, pid) => {
     if (!o) return "—";
     const it = o.items?.find((x) => x.productId === pid);
@@ -55,7 +55,7 @@ export default function ShipmentTrips({ ships, orders, activeOrders, products, c
         const orderNames = [...new Set(t.lines.map((l) => l.order).filter(Boolean).map((o) => `№${o.no} ${show(o.customer)}`))].join(", ");
         const sum = t.lines.reduce((s, l) => s + num(l.qty), 0);
         return (
-          <section className={`trip${done ? " done" : ""}`} key={t.lines[0].idx}>
+          <section className={`trip${done ? " done" : ""}${t.resale ? " resale" : ""}`} key={t.lines[0].idx}>
             <header className="trip-h">
               <span className="trip-no" aria-hidden="true">{n + 1}</span>
               {editHead ? (
@@ -71,6 +71,12 @@ export default function ShipmentTrips({ ships, orders, activeOrders, products, c
                 )}
                 {orderNames && <small>{orderNames}</small>}
               </div>
+              {t.resale && <span className="trip-badge rs" title={tr("Boshqa zavoddan olingan: buyurtmadan ayiriladi, omborimizga tegmaydi")}>{tr("Prixod")}</span>}
+              {editHead && (
+                <label className="trip-rs no-print" title={tr("Boshqa zavoddan olingan: buyurtmadan ayiriladi, omborimizga tegmaydi")}>
+                  <input type="checkbox" checked={!!t.resale} onChange={(e) => setTrip(t, { resale: e.target.checked })} /> {tr("Prixod")}
+                </label>
+              )}
               <span className={`trip-badge ${done ? "ok" : "w"}`}>
                 {done ? <>✓ {tr("Накладная")} № {t.dispatchNo}</> : tr("Накладная yo'q")}
               </span>

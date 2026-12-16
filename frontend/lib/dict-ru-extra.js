@@ -3,6 +3,13 @@
 // Lug'atda shu kalit allaqachon bo'lsa, o'sha tarjima ustun turadi.
 // Yangi matn qo'shganda tekshirish: node scripts/i18n-check.mjs
 export const RU_EXTRA = {
+  // Prixod tovar (boshqa zavoddan olib, mijozga jo'natilgan)
+  "Prixod": "Приход",
+  "Prixod tovar (boshqa zavoddan olingan)": "Товар-приход (куплен у другого завода)",
+  "Buyurtma qoldig'idan ayiriladi, lekin bizning ombor va ishlab chiqarish hisobiga kirmaydi. Raqam umumiy ketma-ketlikda davom etadi.": "Списывается с остатка заказа, но не влияет на наш склад и производство. Номер продолжает общую нумерацию.",
+  "Boshqa zavoddan olingan: buyurtmadan ayiriladi, omborimizga tegmaydi": "Куплено у другого завода: списывается с заказа, наш склад не затрагивает",
+  "Prixod tovar xaridi": "Закупка товара-прихода",
+  "Boshqa zavoddan sotib olingan mahsulot (Logistika › Приход, narxi bilan)": "Продукция, купленная у другого завода (Логистика › Приход, с ценой)",
   "Bu bo‘limni faqat ko‘rasiz va yuklab olasiz. O‘zgartirish huquqi rolingizga berilmagan.": "Этот раздел вы можете только просматривать и скачивать. Права на изменение у вашей роли нет.",
   "Har kuni ertalab 8:00 da o‘z zavodingiz bo‘yicha: kechagi reja va fakt, brak, pul, qarz va tasdiq kutayotganlar.": "Каждое утро в 8:00 по вашему заводу: вчерашний план и факт, брак, деньги, долги и ожидающие утверждения.",
   "Har kuni ertalab 8:00 da: barcha zavodlar reja bo'yicha, brak, ombor va kechikayotgan buyurtmalar.": "Каждое утро в 8:00: все заводы по плану, брак, склад и запаздывающие заказы.",

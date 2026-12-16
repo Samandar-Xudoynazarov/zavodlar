@@ -1,5 +1,6 @@
 // Накладная ↔ kunlik hisobotdagi jo'natish qatorlari. React'siz sof funksiyalar (testlanadi).
 // Bitta mashina + bitta qabul qiluvchi = bitta guruh (bitta накладная).
+// Prixod tovar (resale: boshqa zavoddan olib jo'natilgan) — o'z mahsulotimizdan alohida накладная, shuning uchun alohida guruh.
 
 export const NEW_TRIP = "__new__"; // «Yangi mashina» — накладная yangi qatorlar sifatida qo'shiladi
 
@@ -13,8 +14,9 @@ export function groupShipments(ships, orders = [], { all = false } = {}) {
   ships.forEach((s, idx) => {
     if (!all && (!s.productId || !(num(s.qty) > 0))) return;
     const o = orders.find((x) => x.id === s.orderId) || null;
-    const k = `${plateKey(s.vehicle)}|${(s.customer || o?.customer || "").trim().toLowerCase()}`;
-    if (!m.has(k)) m.set(k, { key: k, vehicle: s.vehicle || "", customer: s.customer || "", order: o, lines: [], dispatchNo: "", dispatchId: null });
+    const resale = !!s.resale;
+    const k = `${resale ? "R|" : ""}${plateKey(s.vehicle)}|${(s.customer || o?.customer || "").trim().toLowerCase()}`;
+    if (!m.has(k)) m.set(k, { key: k, vehicle: s.vehicle || "", customer: s.customer || "", order: o, resale, lines: [], dispatchNo: "", dispatchId: null });
     const g = m.get(k);
     g.order ||= o;
     if (s.dispatchId && !g.dispatchId) {
@@ -36,9 +38,11 @@ export function defaultTripKey(groups) {
  * Tanlangan mashinaning raqami shaklda boshqasiga o'zgartirilgan bo'lsa — bu boshqa mashina,
  * eski qatorlar joyida qoladi va yangilari qo'shiladi (avval birinchi mashina o'chib ketardi).
  */
-export function rowsToReplace(group, car) {
+// Prixod belgisi boshqacha bo'lsa ham — bu alohida накладная (o'z mahsulotimiz qatorlari o'chmaydi).
+export function rowsToReplace(group, car, resale = !!group?.resale) {
   if (!group) return [];
   if (plateKey(group.vehicle) && plateKey(car) !== plateKey(group.vehicle)) return [];
+  if (!!group.resale !== !!resale) return [];
   return group.lines.map((l) => l.idx);
 }
 

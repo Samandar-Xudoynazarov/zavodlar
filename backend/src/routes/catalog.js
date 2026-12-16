@@ -183,12 +183,13 @@ r.delete("/products/:id", async (req, res) => {
     `SELECT EXISTS (SELECT 1 FROM orders WHERE factory_id = $1 AND items @> $2::jsonb)
          OR EXISTS (SELECT 1 FROM days WHERE factory_id = $1 AND (production @> $2::jsonb OR shipments @> $2::jsonb))
          OR EXISTS (SELECT 1 FROM product_moves WHERE product_id = $3 OR to_product_id = $3)
+         OR EXISTS (SELECT 1 FROM logistics_incoming WHERE factory_id = $1 AND product_id = $3)
          OR EXISTS (SELECT 1 FROM month_plans WHERE factory_id = $1 AND rows @> $2::jsonb)
          OR EXISTS (SELECT 1 FROM acct_reports WHERE factory_id = $1 AND rows @> $2::jsonb)
          OR EXISTS (SELECT 1 FROM settings WHERE factory_id = $1 AND opening->'products' ? $3::text) AS used`,
     [f, c, id]
   );
-  if (used.rows[0].used) return res.status(409).json({ error: "Mahsulot buyurtma, kunlik hisobot, tasdiqlangan reja, material hisoboti yoki boshlang'ich qoldiqda bor — o'chirib bo'lmaydi" });
+  if (used.rows[0].used) return res.status(409).json({ error: "Mahsulot buyurtma, kunlik hisobot, prixod, tasdiqlangan reja, material hisoboti yoki boshlang'ich qoldiqda bor — o'chirib bo'lmaydi" });
   const doc = await one("DELETE FROM products WHERE id = $1 AND factory_id = $2 RETURNING *", [id, f]);
   if (!doc) return notFound(res);
   await audit(req, { action: "delete", entity: "product", entityId: doc.id, label: doc.code, before: doc });

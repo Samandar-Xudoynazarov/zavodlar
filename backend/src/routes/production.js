@@ -185,7 +185,7 @@ r.get("/finished", async (req, res) => {
     }
     if (ev)
       for (const l of d.shipments || [])
-        if (String(l.productId) === pid) {
+        if (String(l.productId) === pid && !l.resale) {
           ev.shipped += +l.qty || 0;
           if (l.customer) ev.customers.push(l.customer);
         }

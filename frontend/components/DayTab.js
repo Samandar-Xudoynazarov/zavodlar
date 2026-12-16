@@ -280,7 +280,7 @@ export default function DayTab({ data, notify, onSaved, onDirtyChange, version }
           .map(([id, v]) => [id, { writeoff: v.writeoff || 0, corr: v.corr || 0 }])
       );
       const adjMap = new Map(Object.entries(day.prodAdj).map(([id, a]) => [id, a.corr - a.writeoff]));
-      const moved = new Map([...day.production.map((l) => [l.productId, l.fact]), ...day.shipments.map((l) => [l.productId, l.qty]), ...adjMap]);
+      const moved = new Map([...day.production.map((l) => [l.productId, l.fact]), ...day.shipments.filter((l) => !l.resale).map((l) => [l.productId, l.qty]), ...adjMap]);
       const { matList, prodList } = pickRows(materials, products, [matStart, sarf], [prodStart, moved]);
       const wb = await newWorkbook();
       addDaySheet(wb, { date, company: settings.company, signers: settings.signers, matList, prodList, prods, day, matStart, prodStart });
@@ -327,7 +327,8 @@ export default function DayTab({ data, notify, onSaved, onDirtyChange, version }
   const factBy = new Map();
   for (const r of prod) if (r.productId) factBy.set(r.productId, (factBy.get(r.productId) || 0) + num(r.fact));
   const shipBy = new Map();
-  for (const r of ships) if (r.productId) shipBy.set(r.productId, (shipBy.get(r.productId) || 0) + num(r.qty));
+  // prixod tovar (boshqa zavoddan olingan) bizning tayyor mahsulot omboridan chiqmaydi
+  for (const r of ships) if (r.productId && !r.resale) shipBy.set(r.productId, (shipBy.get(r.productId) || 0) + num(r.qty));
   const prodStock = products
     .map((p) => {
       const start = stock?.products?.[p.id]?.start || 0;
@@ -342,7 +343,7 @@ export default function DayTab({ data, notify, onSaved, onDirtyChange, version }
   const planSum = prod.reduce((s, r) => s + num(r.plan), 0);
   const factSum = prod.reduce((s, r) => s + num(r.fact), 0);
   const brakSum = prod.reduce((s, r) => s + num(r.brak), 0);
-  const shippedSum = [...shipBy.values()].reduce((s, qty) => s + qty, 0);
+  const shippedSum = ships.reduce((s, r) => s + (r.productId ? num(r.qty) : 0), 0);
   const completion = planSum ? (factSum / planSum) * 100 : null;
   // Kubatura (m³ beton): har mahsulotning beton hajmi (sarf normasidagi «Beton» guruhidagi materiallar, m³/dona) × reja va sifatli fakt
   const volOf = (id) => concreteVolume(prods.get(id), mats);
