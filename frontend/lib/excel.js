@@ -57,11 +57,12 @@ export function dayFigures(day, matStart, prodStart) {
 /** Jo'natishlarni «qayerga + mashina» bo'yicha guruhlab, qatorga 2 tadan mahsulot */
 function shipmentLines(shipments, prods) {
   const groups = [];
-  for (const s of shipments || []) {
+  // prixod tovar (boshqa zavoddan olingan) kunlik hisobot Excel'iga chiqmaydi — faqat ekranda ko'rinadi
+  for (const s of (shipments || []).filter((x) => !x.resale)) {
     const key = `${s.customer || ""}|${s.vehicle || ""}`;
     let g = groups.find((x) => x.key === key);
     if (!g) groups.push((g = { key, customer: s.customer || "", vehicle: s.vehicle || "", items: [] }));
-    g.items.push({ name: (prods.get(s.productId)?.code || "?") + (s.resale ? " (приход)" : ""), qty: s.qty });
+    g.items.push({ name: prods.get(s.productId)?.code || "?", qty: s.qty });
   }
   const lines = [];
   for (const g of groups) for (let i = 0; i < g.items.length; i += 2) lines.push({ customer: g.customer, vehicle: g.vehicle, items: g.items.slice(i, i + 2) });
