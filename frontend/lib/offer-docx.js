@@ -1,8 +1,8 @@
 import {brandDocx} from './docx-branding';
 /**
- * Tijorat taklifi (коммерческое предложение) — tanlangan mahsulotlar va 1 dona narxi (QQSsiz), Word (DOCX).
- * Shablon: public/templates/tijorat-taklifi.docx — korxona blanki; qiymatlar o'rnida {{…}} belgilar.
- * Shablonni Word'da ochib bezagini (rekvizitlar, shrift, logotip) o'zgartirish mumkin — faqat {{…}} belgilarini o'chirmang.
+ * Tijorat taklifi (коммерческое предложение) — tanlangan mahsulotlar, soni, 1 dona narxi va umumiy summa (QQS bilan), Word (DOCX).
+ * Shablon: public/templates/tijorat-taklifi.docx — qiymatlar o'rnida {{…}} belgilar.
+ * Blank (header) shablondan emas, zavod rekvizitlaridan qo'yiladi (Sozlamalar → Zavod rekvizitlari → Blank).
  */
 import JSZip from "jszip";
 import { money } from "./acct-docx";
@@ -16,10 +16,19 @@ export const OY_RU = ["январь", "февраль", "март", "апрел�
 export const OFFER_DEFAULTS = {
   to: "Руководителю предприятия",
   text: "На ваш запрос о предоставление коммерческого предложения на нижеперечисленные ж/б изделия сообщаем следующее.",
-  priceHead: "Цена за 1 шт (без НДС)",
-  note: "Примечание: Цена указана без учёта НДС, с учётом всех максимальных скидок.",
+  priceHead: "Цена за 1 шт с НДС, сум",
+  sumHead: "Общая сумма с НДС, сум",
+  totalHead: "ИТОГО с НДС:",
+  note: "Примечание: Цена указана с учётом НДС и всех максимальных скидок.",
   director: "",
 };
+
+/** Eski (QQSsiz) saqlangan matnlar — yangi standartga almashtiriladi */
+export const isOldNoVatText = (s) => /без\s*(учёта|учета)?\s*НДС|QQSsiz/i.test(String(s || ""));
+
+/** qator summasi va jami (so'mda, butun) */
+export const offerLine = (r) => Math.round(+r.price || 0) * (+r.qty || 0);
+export const offerTotal = (rows) => rows.reduce((s, r) => s + offerLine(r), 0);
 
 const esc = (s) =>
   String(s ?? "")
@@ -40,20 +49,29 @@ function around(xml, marker, tag) {
 
 /**
  * o: { date: "2026-09-17", number, to, text, priceHead, note, director, rows: [{ name, unit, qty, price }] }
- * Natija — Blob
+ * price — 1 dona narxi QQS bilan. Natija — Blob
  */
 export async function buildOfferDocx(o) {
   const res = await fetch(OFFER_TEMPLATE_URL, { cache: "no-store" });
   if (!res.ok) throw new Error("Tijorat taklifi shablonini yuklab bo'lmadi");
   const zip = await JSZip.loadAsync(await res.arrayBuffer());
-  const identity=await brandDocx(zip);
+  const identity = await brandDocx(zip);
   let xml = await zip.file("word/document.xml").async("string");
 
   const span = around(xml, "{{NOMI}}", "w:tr");
   if (!span) throw new Error("Shablon buzilgan: mahsulot qatori topilmadi");
   const rowXml = xml.slice(span[0], span[1]).replace(/ w14:(paraId|textId)="[^"]*"/g, "");
   const body = o.rows
-    .map((r, i) => fill(rowXml, { N: String(i + 1), NOMI: r.name, BIRLIK: r.unit || "Шт", SONI: String(+r.qty || 1), NARX: money(r.price) }))
+    .map((r, i) =>
+      fill(rowXml, {
+        N: String(i + 1),
+        NOMI: r.name,
+        BIRLIK: r.unit || "шт",
+        SONI: String(+r.qty || 0),
+        NARX: money(r.price),
+        SUMMA: money(offerLine(r)),
+      })
+    )
     .join("");
   xml = xml.slice(0, span[0]) + body + xml.slice(span[1]);
 
@@ -72,6 +90,9 @@ export async function buildOfferDocx(o) {
     KIMGA: o.to || "",
     MATN: o.text || "",
     NARX_SARLAVHA: o.priceHead || OFFER_DEFAULTS.priceHead,
+    SUMMA_SARLAVHA: o.sumHead || OFFER_DEFAULTS.sumHead,
+    JAMI_SARLAVHA: o.totalHead || OFFER_DEFAULTS.totalHead,
+    JAMI: money(offerTotal(o.rows)),
     IZOH: o.note || "",
     DIREKTOR: o.director || identity.director || "",
   });

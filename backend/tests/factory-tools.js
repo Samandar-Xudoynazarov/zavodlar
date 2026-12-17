@@ -45,6 +45,12 @@ try {
  const foreign=await call('/factory-profile','GET',undefined,hq,other.id);assert.equal(foreign.body.logo,'');assert.notEqual(foreign.body.company,identity.company);
  assert.equal((await call('/factory-profile','PUT',{...identity,version:identity.version-1})).status,409);
  assert.equal((await call('/factory-profile','PUT',{...identity,logo:'data:image/svg+xml;base64,PHN2Zz4='})).status,400);
+ // zavod blanki (header): matnlar saqlanadi, noto'g'ri rasm rad etiladi
+ identity=await ok('/factory-profile','PUT',{...identity,headerLeft:'O‘ZBEKISTON RESPUBLIKASI\r\n  INN : 205226516  ',headerRight:'РЕСПУБЛИКИ УЗБЕКИСТАН',headerCenter:'ЭКМ\nМЧЖ',headerBottom:'Тел. (0376) 44 73 132',letterhead:logo});
+ assert.equal(identity.headerLeft,'O‘ZBEKISTON RESPUBLIKASI\n  INN : 205226516');assert.equal(identity.headerCenter,'ЭКМ\nМЧЖ');assert.equal(identity.letterhead,logo);
+ assert.equal((await call('/factory-profile','PUT',{...identity,letterhead:'data:image/svg+xml;base64,PHN2Zz4='})).status,400);
+ assert.equal((await call('/factory-profile','PUT',{...identity,headerLeft:5})).status,400);
+ identity=await ok('/factory-profile','PUT',{...identity,letterhead:''});assert.equal(identity.letterhead,'');
  let employee=await ok('/hr/employees','POST',{code:'B1',name:'Brend xodimi',department:'Ishlab chiqarish',position:'Muhandis',hireDate:'2026-10-01',profile:{passportExpiry:'2026-01-01'}});
  const dossier=await ok('/hr/personnel/'+employee.id);const contract=dossier.documents.find(d=>d.kind==='contract');assert.equal(contract.payload.employer.company,identity.company);assert.equal(contract.payload.employer.logo,logo);
  identity=await ok('/factory-profile','PUT',{...identity,company:'Yangilangan nom'});

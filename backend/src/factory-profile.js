@@ -40,6 +40,7 @@ export async function factoryProfile(factoryId, client, employer = {}) {
 }
 
 export async function employerWithIdentity(factoryId, employer = {}, client) {
-  const { factoryId: id, version, ...details } = await factoryProfile(factoryId, client, employer);
+  // blank rasmi (letterhead) katta — kadrlar hujjatlari nusxasiga yozilmaydi
+  const { factoryId: id, version, letterhead, ...details } = await factoryProfile(factoryId, client, employer);
   return details;
 }

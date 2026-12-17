@@ -18,6 +18,9 @@ r.put('/factory-profile',async(req,res)=>{
  if(b.version!==old.documentVersion)throw new ConflictError('Rekvizitlar o‘zgargan. Qayta yuklang');
  const p={};for(const k of ['company','shortName','address','phone','tin','director','directorTitle','hrName','bankDetails','city','legalForm']){if(b[k]!==undefined&&typeof b[k]!=='string')throw new ValidationError('Rekvizitlar matn bo‘lishi kerak');p[k]=String(b[k]||'').trim().slice(0,k==='bankDetails'||k==='address'?500:200);}
  if(!p.company)throw new ValidationError('Hujjatdagi korxona nomi majburiy');p.logo=cleanLogo(b.logo);
+ // Zavod blanki (xat boshi): chap/o'ng rekvizit ustunlari, o'rtadagi yozuv, pastki manzil qatori va ixtiyoriy tayyor blank rasmi
+ for(const k of ['headerLeft','headerRight','headerCenter','headerBottom']){if(b[k]!==undefined&&b[k]!==null&&typeof b[k]!=='string')throw new ValidationError('Blank matni noto‘g‘ri');p[k]=String(b[k]||'').replace(/\r\n/g,'\n').split('\n').map(x=>x.trimEnd()).join('\n').trim().slice(0,k==='headerCenter'?100:k==='headerBottom'?300:1500);}
+ p.letterhead=cleanLogo(b.letterhead);
  await c.query('UPDATE settings SET document_profile=$2,company=$3,document_version=document_version+1,updated_at=now() WHERE factory_id=$1',[req.factoryId,JSON.stringify(p),p.company]);
  await c.query('INSERT INTO hr_events(factory_id,actor,action,entity_id,detail) VALUES($1,$2,$3,$5,$4)',[req.factoryId,{id:req.user.id,name:req.user.name||req.user.username},'factory.identity',JSON.stringify({company:p.company,logoChanged:old.documentProfile?.logo!==p.logo}),req.factoryId]);
  return factoryProfile(req.factoryId,c);

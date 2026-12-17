@@ -1,8 +1,16 @@
 import {api} from './api';
+import {hasLetterhead,letterheadPdf} from './letterhead';
 export const loadBrand=()=>api('/factory-profile');
 export function pdfBrand(def,p){
- if(!p?.company&&!p?.logo)return def;
- const margins=Array.isArray(def.pageMargins)?[...def.pageMargins]:[40,40,40,40];const extra=55;margins[1]+=extra;
+ if(!p?.company&&!p?.logo&&!hasLetterhead(p))return def;
+ const margins=Array.isArray(def.pageMargins)?[...def.pageMargins]:[40,40,40,40];
+ // To'liq zavod blanki — birinchi sahifa boshiga (xatdagidek), keyingi sahifalarda takrorlanmaydi
+ if(hasLetterhead(p)){
+  const land=def.pageOrientation==='landscape',pageW=land?841.89:595.28,width=pageW-margins[0]-margins[2];
+  const block=letterheadPdf(p,width),content=Array.isArray(def.content)?def.content:[def.content];
+  return {...def,info:{...def.info,author:p.company},content:[block,...content]};
+ }
+ const extra=55;margins[1]+=extra;
  const original=def.header;
  return {...def,pageMargins:margins,info:{...def.info,author:p.company},header:(page,pages,size)=>({stack:[{columns:[...(p.logo?[{image:p.logo,fit:[75,38],width:85}]:[]),{text:p.company||'',fontSize:10,bold:true,margin:[0,6,0,0]}],margin:[margins[0],10,margins[2],0]},...(original?[typeof original==='function'?original(page,pages,size):original]:[])]})};
 }
