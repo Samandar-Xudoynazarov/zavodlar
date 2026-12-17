@@ -75,6 +75,12 @@ try {
  assert.equal(list.orders[0].rows.find(r=>r.productId===buy.id).resale,true);
  assert.equal(list.orders[0].rows.find(r=>r.productId===own.id).resale,false);
  assert.ok(list.products.some(p=>p.id===buy.id));
+ // Приход qatori va bizning prixod накладнаямиз — bitta yuk: sana, mahsulot, son mos kelsa bog'lanadi
+ assert.equal(list.incoming[0].ours,null,'40 ≠ 30 — bog‘lanmaydi');assert.equal(list.resaleUnmatched.length,1);assert.equal(list.resaleUnmatched[0].dispatchNo,'201');
+ const same=await call('/finance/logistics/incoming','POST',{date,product:'АР-5',qty:30,source:'Камаши',dispatchNo:'K-77',vehicle:'75 A 1'});assert.equal(same.status,201);
+ const linked=(await call('/finance/logistics')).body;const row=linked.incoming.find(x=>x.id===same.body.id);
+ assert.equal(row.ours.dispatchNo,'201');assert.equal(row.ours.order.no,1);assert.equal(linked.resaleUnmatched.length,0);
+ await call('/finance/logistics/incoming/'+same.body.id,'DELETE');
  // katalog tanlanmagan eski qator: nomi kodga mos kelsa — avtomatik shu mahsulot
  await one("INSERT INTO logistics_incoming(factory_id,date,product,qty) VALUES($1,'2026-11-20','ар 5',2)",[f.id]);
  const auto=(await call('/finance/logistics')).body;

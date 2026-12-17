@@ -89,10 +89,32 @@ r.get('/', async (req, res) => {
     if (!x.productId) { const id = byCode.get(normCode(x.product)); if (id) { x.productId = id; x.autoProduct = true; } }
     return x;
   });
-  res.json({ orders, unlinked, incoming, resale: resaleSummary(incoming, ships, all.products), products: [...all.products.values()].map((p) => ({ id: p.id, code: p.code })).sort((a, b) => String(a.code).localeCompare(String(b.code))) });
+  const orderTitle = new Map(all.orders.map((o) => [o.id, { no: o.no, contractNo: o.contractNo || '', customer: o.customer }]));
+  const { incoming: linked, unmatched } = linkResale(incoming, ships.map(withCost), orderTitle);
+  res.json({ orders, unlinked, incoming: linked, resaleUnmatched: unmatched, resale: resaleSummary(incoming, ships, all.products), products: [...all.products.values()].map((p) => ({ id: p.id, code: p.code })).sort((a, b) => String(a.code).localeCompare(String(b.code))) });
 });
 
 const incomingOut = (i) => ({ ...i, qty: +i.qty, amount: i.amount === null ? null : +i.amount, price: i.price == null ? null : +i.price, productId: i.productId || null });
+
+/**
+ * Приход qatori (boshqa zavod накладнаяsi) va bizning «Prixod» belgili jo'natmamiz — bitta yuk: boshqa zavod mijozga
+ * o'zidan jo'natadi, biz o'z накладнаямизni yozib qo'yamiz. Moslash: bir xil sana, mahsulot va son
+ * (mashina raqami ham mos kelgani birinchi). Har jo'natma faqat bitta Приход qatoriga bog'lanadi.
+ * Natija: incoming[].ours — bizning накладная (bo'lmasa null), unmatched — Приход yozilmagan prixod jo'natmalar.
+ */
+export function linkResale(incoming, ships, orders = new Map()) {
+  const pool = ships.filter((s) => s.resale);
+  const used = new Set();
+  const view = (s) => ({ source: s.source, ref: s.ref, date: s.date, productId: s.productId, code: s.code, qty: s.qty, dispatchNo: s.dispatchNo || '', vehicle: s.vehicle || '', place: s.place || '', orderId: s.orderId || null, order: s.orderId ? orders.get(s.orderId) || null : null, pdf: s.pdf || null, cost: s.cost || null, tripKey: s.tripKey });
+  const out = incoming.map((i) => {
+    const cands = pool.filter((s) => !used.has(s) && i.productId && s.productId === String(i.productId) && s.date === i.date && Math.abs(s.qty - i.qty) < 1e-6);
+    const hit = cands.find((s) => normCar(s.vehicle) && normCar(s.vehicle) === normCar(i.vehicle)) || cands[0];
+    if (!hit) return { ...i, ours: null };
+    used.add(hit);
+    return { ...i, ours: view(hit) };
+  });
+  return { incoming: out, unmatched: pool.filter((s) => !used.has(s)).map(view) };
+}
 
 /**
  * Prixod tovar qoldig'i (mahsulot bo'yicha): kelgan (Приход, katalog mahsuloti tanlangan) − mijozga jo'natilgan (resale qatorlar).

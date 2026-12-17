@@ -29,6 +29,12 @@ export default function LogisticsTab({notify}) {
   return list.map(o=>{const rows=!s||matches(o.title+' '+(o.customer||''),s)?o.rows:o.rows.filter(r=>matches([r.code,r.place,r.dispatchNo,r.vehicle,fmtDate(r.date)].join(' '),s));return {...o,rows,trips:groupTrips(rows)};}).filter(o=>o.rows.length);
  },[data,s]);
  const totals=useMemo(()=>{let trips=0,sum=0,noPdf=0;for(const o of orders){trips+=o.trips.length;sum+=tripCost(o.trips);noPdf+=o.rows.filter(r=>!r.pdf).length;}return {trips,sum,noPdf};},[orders]);
+ // Приход qatori = boshqa zavod mijozga o'zidan jo'natgan yuk; unga bog'langan bizning «Prixod» накладнаямиз (ours).
+ // Приход yozilmagan prixod накладнаялар ham shu jadvalda, sana bo'yicha
+ const inRows=useMemo(()=>[...(data?.incoming||[]).map(x=>({...x,kind:'in'})),...(data?.resaleUnmatched||[]).map(x=>({...x,kind:'out'}))].sort((a,b)=>a.date.localeCompare(b.date)),[data]);
+ const noOurs=(data?.incoming||[]).filter(x=>!x.ours).length;
+ const ourNo=o=><>{o.dispatchNo?'№'+o.dispatchNo:'raqamsiz'}{o.pdf&&<> {pdfLink(o)}</>}</>;
+ const ourOrder=o=>o.order?<>{o.place||show(o.order.customer)}<span className="muted"> · {o.order.contractNo?'Shartnoma '+o.order.contractNo:'№'+o.order.no}</span></>:(o.place||'—');
  const prodCode=useMemo(()=>new Map((data?.products||[]).map(p=>[p.id,p.code])),[data]);
  const toggle=k=>setOpen(x=>{const n=new Set(x);n.has(k)?n.delete(k):n.add(k);return n;});
 
@@ -73,16 +79,21 @@ export default function LogisticsTab({notify}) {
   {error&&<p className="err" role="alert">{error}</p>}{!data&&!error&&<p className="loading">Yuklanmoqda…</p>}
   {data&&<>
    <div className="finance-kpis"><div><span>Reyslar</span><strong>{fmtN(totals.trips)}</strong></div><div><span>Logistika summasi</span><strong>{fmt(totals.sum)} so‘m</strong></div><div><span>PDF yo‘q jo‘natmalar</span><strong>{fmtN(totals.noPdf)}</strong></div></div>
-   <ResaleStock rows={data.resale||[]} open={open.has('rs')} onToggle={()=>toggle('rs')}/>
    <section className="card" style={{marginTop:12}}>
-    <div className="bar"><div className="l"><button className="linkbtn" onClick={()=>toggle('in')}><h3 style={{margin:0}}>{open.has('in')?'▾':'▸'} Приход (boshqa zavoddan kelgan) · {data.incoming.length} qator · {fmt(incomingCost(data.incoming))} so‘m</h3></button></div>
+    <div className="bar"><div className="l"><button className="linkbtn" onClick={()=>toggle('in')}><h3 style={{margin:0}}>{open.has('in')?'▾':'▸'} Приход (boshqa zavoddan olib jo‘natilgan) · {data.incoming.length} qator{noOurs?` · ${noOurs} tasida bizning накладная yo‘q`:''}{(data.resaleUnmatched||[]).length?` · ${data.resaleUnmatched.length} ta prixod накладнаямиз Приходсиз`:''} · {fmt(incomingCost(data.incoming))} so‘m</h3></button></div>
      <div className="r">{open.has('in')&&!inForm&&<button className="btn" onClick={()=>setInForm({date:today(),product:'',productId:'',unit:'Шт',qty:'',price:'',source:'',dispatchNo:'',vehicle:'',amount:''})}>+ Qo‘shish</button>}</div></div>
     {open.has('in')&&<>
      {inForm&&<IncomingForm value={inForm} products={data.products||[]} onCancel={()=>setInForm(null)} onSaved={async()=>{setInForm(null);await load();}} notify={notify}/>}
-     <div className="tbl-wrap"><table><thead><tr>{['Sana','Mahsulot','Soni','Narxi (1 dona)','Summa','Qayerdan','Накладная','Mashina','Logistika',''].map((h,i)=><th key={i}>{h}</th>)}</tr></thead>
-      <tbody>{data.incoming.map((x,i,l)=>{const same=i>0&&!!x.dispatchNo&&l[i-1].date===x.date&&l[i-1].dispatchNo===x.dispatchNo;return <tr key={x.id} className={same?'same-trip':''} title={same?'Shu накладнаяdagi keyingi mahsulot (takror emas)':undefined}><td>{same?'':fmtDate(x.date)}</td><td>{x.product}{x.productId?(x.autoProduct?(prodCode.get(x.productId)===x.product?null:<span className="muted" title="Nomi bo‘yicha katalogdan topildi"> → {prodCode.get(x.productId)||'?'}</span>):<span className="muted"> → {prodCode.get(x.productId)||'?'}</span>):<span className="muted" title="Katalogdagi mahsulot tanlanmagan — qoldiq hisobiga kirmaydi"> · katalogsiz</span>}</td><td className="n">{fmtN(x.qty)} {x.unit}</td><td className="n">{x.price!=null?fmt(x.price):'—'}</td><td className="n">{x.price!=null?fmt(x.price*x.qty):'—'}</td><td>{same?'':x.source}</td><td>{same?<span className="muted">〃</span>:x.dispatchNo&&'№'+x.dispatchNo}</td><td>{same?'':x.vehicle}</td><td className="n">{same?'':costText(x)}</td>
+     <p className="hint">Boshqa zavod yukni mijozga o‘zidan jo‘natadi. «Ularning накладная» — o‘sha zavodning raqami, «Bizning накладная» — kunlik hisobotda «Prixod» belgisi bilan yozilgan o‘z накладнаямиз. Ikkalasi sana, mahsulot va son bo‘yicha o‘zi bog‘lanadi.</p>
+     <div className="tbl-wrap"><table><thead><tr>{['Sana','Mahsulot','Soni','Qayerdan','Ularning накладная','Bizning накладная','Mijoz / shartnoma','Mashina','Logistika','Narxi (1 dona)','Summa',''].map((h,i)=><th key={i}>{h}</th>)}</tr></thead>
+      <tbody>{inRows.map((x,i,l)=>{
+       if(x.kind==='out')return <tr key={'o'+x.source+x.ref} className="warn-row"><td>{fmtDate(x.date)}</td><td>{x.code}</td><td className="n">{fmtN(x.qty)} Шт</td><td className="muted">—</td><td><span className="err">Приход yozilmagan</span></td><td>{ourNo(x)}</td><td>{ourOrder(x)}</td><td>{x.vehicle||'—'}</td><td className="n">{costText(x.cost)}</td><td className="n">—</td><td className="n">—</td>
+        <td style={{whiteSpace:'nowrap'}}><button className="linkbtn" onClick={()=>setInForm({date:x.date,product:x.code,productId:x.productId,unit:'Шт',qty:x.qty,price:'',source:'',dispatchNo:'',vehicle:x.vehicle,amount:''})}>+ Приход yozish</button></td></tr>;
+       const p=l[i-1],same=i>0&&p.kind==='in'&&!!x.dispatchNo&&p.date===x.date&&p.dispatchNo===x.dispatchNo;
+       return <tr key={x.id} className={same?'same-trip':''} title={same?'Shu накладнаяdagi keyingi mahsulot (takror emas)':undefined}><td>{same?'':fmtDate(x.date)}</td><td>{x.product}{x.productId?(x.autoProduct?(prodCode.get(x.productId)===x.product?null:<span className="muted" title="Nomi bo‘yicha katalogdan topildi"> → {prodCode.get(x.productId)||'?'}</span>):<span className="muted"> → {prodCode.get(x.productId)||'?'}</span>):<span className="muted" title="Katalogdagi mahsulot tanlanmagan"> · katalogsiz</span>}</td><td className="n">{fmtN(x.qty)} {x.unit}</td><td>{same?'':x.source}</td><td>{same?<span className="muted">〃</span>:x.dispatchNo&&'№'+x.dispatchNo}</td>
+        <td>{x.ours?ourNo(x.ours):<span className="muted" title="Kunlik hisobotda shu sana, mahsulot va son bilan «Prixod» jo‘natma topilmadi">yo‘q</span>}</td><td>{x.ours?ourOrder(x.ours):'—'}</td><td>{same?'':x.vehicle}</td><td className="n">{same?'':costText(x)}</td><td className="n">{x.price!=null?fmt(x.price):'—'}</td><td className="n">{x.price!=null?fmt(x.price*x.qty):'—'}</td>
        <td style={{whiteSpace:'nowrap'}}><button className="linkbtn" onClick={()=>setInForm({...x,productId:x.productId||'',price:x.price??'',amount:x.own?'Свои':x.amount??''})}>Tahrirlash</button> <button className="linkbtn" onClick={async()=>{if(!window.confirm('O‘chirilsinmi?'))return;try{await api('/finance/logistics/incoming/'+x.id,{method:'DELETE'});await load();}catch(e){notify(e.message);}}}>O‘chirish</button></td></tr>;})}</tbody></table></div>
-     {!data.incoming.length&&<div className="empty">Приход yo‘q.</div>}
+     {!inRows.length&&<div className="empty">Приход yo‘q.</div>}
     </>}
    </section>
    {orders.map(o=>{const k=o.id||'none',isOpen=open.has(k)||!!s;return <section key={k} className="card" style={{marginTop:12}}>
@@ -100,21 +111,6 @@ export default function LogisticsTab({notify}) {
   </>}
   {importRows&&<ImportDialog rows={importRows} onClose={()=>setImportRows(null)} onDone={async msg=>{setImportRows(null);await load();notify(msg);}}/>}
  </div>;
-}
-
-// Prixod tovar qoldig'i: kelgan (Приход, katalog mahsuloti bilan) − mijozga jo'natilgan («Prixod» belgili jo'natishlar)
-function ResaleStock({rows,open,onToggle}) {
- const bought=rows.reduce((s,x)=>s+x.bought,0),cost=rows.reduce((s,x)=>s+(x.shippedCost||0),0);
- return <section className="card" style={{marginTop:12}}>
-  <button className="linkbtn" style={{textAlign:'left',width:'100%'}} onClick={onToggle}><h3 style={{margin:0}}>{open?'▾':'▸'} Prixod tovar qoldig‘i · {rows.length} mahsulot · sotib olingan {fmt(bought)} so‘m</h3></button>
-  {open&&<>
-   <p className="hint">Boshqa zavoddan olib, mijozga jo‘natilgan mahsulot. Jo‘natish buyurtma qoldig‘idan ayiriladi, lekin bizning ombor va ishlab chiqarishga kirmaydi. Kunlik hisobotda mashina kartasida yoki накладнаяda «Prixod» belgisini qo‘ying; kelgan tovarni pastdagi «Приход» ga katalogdagi mahsulot va narxi bilan yozing.</p>
-   <div className="tbl-wrap"><table><thead><tr>{['Mahsulot','Keldi','Jo‘natildi','Qoldi','O‘rtacha narx','Sotib olingan (so‘m)','Jo‘natilganining tannarxi'].map(h=><th key={h}>{h}</th>)}</tr></thead>
-    <tbody>{rows.map(x=><tr key={x.productId}><td>{x.code}</td><td className="n">{fmtN(x.inQty)}</td><td className="n">{fmtN(x.shipped)}</td><td className={'n'+(x.left<0?' err':'')} title={x.left<0?'Kelganidan ko‘p jo‘natilgan — Приход yozilmagan bo‘lishi mumkin':''}><strong>{fmtN(x.left)}</strong></td><td className="n">{x.avgPrice!=null?fmt(x.avgPrice):'—'}</td><td className="n">{fmt(x.bought)}</td><td className="n">{x.shippedCost!=null?fmt(x.shippedCost):'—'}</td></tr>)}</tbody>
-    {rows.length>0&&<tfoot><tr><th>Jami</th><th/><th/><th/><th/><th className="n">{fmt(bought)}</th><th className="n">{fmt(cost)}</th></tr></tfoot>}</table></div>
-   {!rows.length&&<div className="empty">Hali prixod tovar yo‘q.</div>}
-  </>}
- </section>;
 }
 
 function IncomingForm({value,products,onCancel,onSaved,notify}) {
