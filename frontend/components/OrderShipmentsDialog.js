@@ -4,6 +4,7 @@ import { useCallback,useEffect,useRef,useState } from 'react';
 import { api } from '@/lib/api';
 import { useUser } from '@/lib/role';
 import { fileBase64,openPdf } from '@/lib/finance-files';
+import { attachDayPdf,attachLegacyPdf,pdfMsg } from '@/lib/dispatch-attach';
 import { fmtN,fmtDate,today } from '@/lib/calc';
 const FINANCE=['admin','rahbar','buxgalter'];
 const ARCHIVE_FROM='2025-01-01';
@@ -23,14 +24,13 @@ export default function OrderShipmentsDialog({order,item,product,onClose,notify,
    setForm(null);await after('Eski jo‘natma saqlandi');
   } catch(err){setFormError(err.message);} finally{setBusy(false);}
  }
- async function attach(s,file) {
+ async function attach(s,file,replace=false) {
   if(!file)return;
-  try{await api('/finance/archive/legacy-shipments/'+s.id+'/pdf',{method:'POST',body:{name:file.name,contentBase64:await fileBase64(file)}});await after('Накладная biriktirildi');}catch(err){notify(err.message);}
+  try{const r=await attachLegacyPdf({id:s.id,file,replace});await after(pdfMsg(r,replace));}catch(err){notify(err.message);}
  }
- async function attachDay(s,file) {
+ async function attachDay(s,file,replace=false) {
   if(!file)return;
-  const no=window.prompt('Накладная raqami (bo‘sh qoldirsa ham bo‘ladi):',s.dispatchNo||'');if(no===null)return;
-  try{await api('/finance/archive/orders/'+order.id+'/day-shipments/pdf',{method:'POST',body:{productId:item.productId,date:s.date,index:s.index,dispatchNo:no,name:file.name,contentBase64:await fileBase64(file)}});await after('Накладная biriktirildi');}catch(err){notify(err.message);}
+  try{const r=await attachDayPdf({orderId:order.id,productId:item.productId,date:s.date,index:s.index,dispatchNo:s.dispatchNo,file,replace});if(r)await after(pdfMsg(r,replace));}catch(err){notify(err.message);}
  }
  async function voidIt(s) {
   const reason=window.prompt('Nega bekor qilinmoqda? (sabab majburiy)');if(!reason?.trim())return;
@@ -41,7 +41,7 @@ export default function OrderShipmentsDialog({order,item,product,onClose,notify,
  return <dialog ref={ref} className="wide-dlg finance-dialog" onClose={onClose} onCancel={onClose}><div className="finance-dialog-head"><div><span className="finance-eyebrow">{order.contractNo?'SHARTNOMA № '+String(order.contractNo).replace(/^№\s*/,'').trim():'BUYURTMA №'+order.no+' · SHARTNOMASIZ'}</span><h2>{product?.code||'Mahsulot'} — jo‘natish tarixi</h2><p>{show(order.customer)}</p></div><button className="btn" onClick={()=>ref.current.close()} aria-label="Yopish">✕</button></div><div className="finance-kpis"><div><span>Buyurtma</span><strong>{fmtN(item.qty)} dona</strong></div><div><span>Jo‘natildi</span><strong>{fmtN(item.shipped)} dona</strong></div><div><span>Qoldi</span><strong>{fmtN(item.left)} dona</strong></div></div>
  {error&&<p className="err" role="alert">{error}</p>}{!data&&!error&&<p className="loading">Jo‘natishlar yuklanmoqda…</p>}
  {data&&<>{data.shippedBefore>0&&<p className="notice">Tizimdan oldin jo‘natilgan (sanasiz): {fmtN(data.shippedBefore)} dona. Shu jo‘natmalarni pastda накладнаяsi bilan kiritsangiz, buyurtmadagi «oldin jo‘natilgan» sonini shuncha kamaytiring, aks holda ikki marta hisoblanadi.</p>}
- <div className="tbl-wrap"><table><thead><tr>{['Sana','Miqdor','Qayerga / qabul qiluvchi','Mashina','Накладная'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{data.shipments.map((s,i)=><tr key={i}><td>{fmtDate(s.date)}</td><td className="n"><strong>{fmtN(s.qty)}</strong>{s.resale&&<span className="pill st-tayyor" title="Boshqa zavoddan olingan: buyurtmadan ayiriladi, omborimizga tegmaydi" style={{marginLeft:6}}>Prixod</span>}</td><td>{s.customer||order.customer||'—'}</td><td>{s.vehicle||'Kiritilmagan'}</td><td>{s.dispatchId?<button className="linkbtn" onClick={()=>openPdf('/dispatch-documents/'+s.dispatchId+'/pdf').catch(e=>notify(e.message))}>№ {s.dispatchNo} · PDF ↗</button>:<span className="muted">{s.dispatchNo?('№ '+s.dispatchNo+' · '):''}PDF saqlanmagan</span>}{canArchive&&!s.dispatchId&&Number.isInteger(s.index)&&<label className="linkbtn" style={{marginLeft:8,cursor:'pointer'}}>PDF biriktirish<input type="file" accept="application/pdf" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';attachDay(s,f);}}/></label>}</td></tr>)}</tbody></table></div>{!data.shipments.length&&<div className="empty">Bu mahsulot uchun kunlik hisobotda jo‘natish yozuvi yo‘q.</div>}
+ <div className="tbl-wrap"><table><thead><tr>{['Sana','Miqdor','Qayerga / qabul qiluvchi','Mashina','Накладная'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{data.shipments.map((s,i)=><tr key={i}><td>{fmtDate(s.date)}</td><td className="n"><strong>{fmtN(s.qty)}</strong>{s.resale&&<span className="pill st-tayyor" title="Boshqa zavoddan olingan: buyurtmadan ayiriladi, omborimizga tegmaydi" style={{marginLeft:6}}>Prixod</span>}</td><td>{s.customer||order.customer||'—'}</td><td>{s.vehicle||'Kiritilmagan'}</td><td>{s.dispatchId?<button className="linkbtn" onClick={()=>openPdf('/dispatch-documents/'+s.dispatchId+'/pdf').catch(e=>notify(e.message))}>№ {s.dispatchNo} · PDF ↗</button>:<span className="muted">{s.dispatchNo?('№ '+s.dispatchNo+' · '):''}PDF saqlanmagan</span>}{canArchive&&Number.isInteger(s.index)&&(s.dispatchId?<label className="linkbtn" style={{marginLeft:8,cursor:'pointer'}}>PDF almashtirish<input type="file" accept="application/pdf" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';attachDay(s,f,true);}}/></label>:<label className="linkbtn" style={{marginLeft:8,cursor:'pointer'}}>PDF biriktirish<input type="file" accept="application/pdf" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';attachDay(s,f);}}/></label>)}</td></tr>)}</tbody></table></div>{!data.shipments.length&&<div className="empty">Bu mahsulot uchun kunlik hisobotda jo‘natish yozuvi yo‘q.</div>}
  <div className="bar" style={{marginTop:16}}><div className="l"><h3>Eski jo‘natmalar (tizimdan oldingi)</h3></div><div className="r">{canArchive&&!form&&<button className="btn primary" onClick={()=>{setForm(blank());setFormError('');}}>+ Eski jo‘natma qo‘shish</button>}</div></div>
  <p className="hint">Omborga va kunlik hisobotga ta’sir qilmaydi, faqat buyurtmaning «jo‘natildi» soniga qo‘shiladi.</p>
  {form&&<form onSubmit={add} className="finance-form" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:8,alignItems:'end'}}>
@@ -57,7 +57,7 @@ export default function OrderShipmentsDialog({order,item,product,onClose,notify,
  </form>}
  {legacy.length>0&&<div className="tbl-wrap"><table><thead><tr>{['Sana','Miqdor','Qabul qiluvchi','Mashina','Накладная','Izoh',''].map((h,i)=><th key={i}>{h}</th>)}</tr></thead><tbody>{legacy.map(s=><tr key={s.id} className={s.voidedAt?'muted':''}><td>{fmtDate(s.date)}</td><td className="n">{s.voidedAt?<s>{fmtN(s.qty)}</s>:<strong>{fmtN(s.qty)}</strong>}</td><td>{s.receiver||'—'}</td><td>{s.vehicle||'—'}</td>
   <td>{s.sizeBytes>0?<button className="linkbtn" onClick={()=>openPdf('/finance/archive/legacy-shipments/'+s.id+'/pdf',s.name).catch(e=>notify(e.message))}>{s.dispatchNo?'№ '+s.dispatchNo+' · ':''}PDF ↗</button>:<span className="muted">{s.dispatchNo?'№ '+s.dispatchNo+' · ':''}PDF yo‘q</span>}
-  {canArchive&&!s.voidedAt&&s.sizeBytes===0&&<label className="linkbtn" style={{marginLeft:8,cursor:'pointer'}}>PDF biriktirish<input type="file" accept="application/pdf" hidden onChange={e=>attach(s,e.target.files?.[0])}/></label>}</td>
+  {canArchive&&!s.voidedAt&&<label className="linkbtn" style={{marginLeft:8,cursor:'pointer'}}>{s.sizeBytes>0?'PDF almashtirish':'PDF biriktirish'}<input type="file" accept="application/pdf" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';attach(s,f,s.sizeBytes>0);}}/></label>}</td>
   <td>{s.voidedAt?<span className="muted">Bekor qilingan: {s.voidReason}</span>:s.note}</td>
   <td>{canArchive&&!s.voidedAt&&<button className="linkbtn" onClick={()=>voidIt(s)}>Bekor qilish</button>}</td></tr>)}</tbody></table></div>}
  {!legacy.length&&!form&&<div className="empty">Eski jo‘natma kiritilmagan.</div>}

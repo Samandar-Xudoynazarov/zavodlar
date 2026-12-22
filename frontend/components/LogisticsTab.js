@@ -6,7 +6,8 @@ import { matches } from '@/lib/script';
 import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
 import { api } from '@/lib/api';
 import { fmt,fmtN,fmtDate,today } from '@/lib/calc';
-import { fileBase64,openPdf } from '@/lib/finance-files';
+import { openPdf } from '@/lib/finance-files';
+import { attachDayPdf,attachLegacyPdf,pdfMsg } from '@/lib/dispatch-attach';
 import { newWorkbook,deliver } from '@/lib/excel';
 import { readLogistics,buildLogistics,contractTitle } from '@/lib/logistics-excel';
 
@@ -58,15 +59,17 @@ export default function LogisticsTab({notify}) {
   if(!own&&v.trim()&&!(amount>=0)){notify('Summani raqam bilan yozing');return;}
   try{await api('/finance/logistics/costs',{method:'PUT',body:{orderId:order.id||null,tripKey:trip.key,amount,own}});await load();}catch(e){notify(e.message);}
  }
- async function attach(order,r,file){
+ // PDF butun reysga yoziladi (server shu mashina / shu накладная qatorlarini o'zi topadi); replace — almashtirish
+ async function attach(order,t,r,file,replace=false){
   if(!file)return;
   try{
-   const contentBase64=await fileBase64(file);
-   if(r.source==='legacy')await api('/finance/archive/legacy-shipments/'+r.ref+'/pdf',{method:'POST',body:{name:file.name,contentBase64}});
-   else{const no=window.prompt('Накладная raqami (bo‘sh qoldirsa ham bo‘ladi):',r.dispatchNo||'');if(no===null)return;await api('/finance/archive/orders/'+order.id+'/day-shipments/pdf',{method:'POST',body:{productId:r.productId,date:r.date,index:r.index,dispatchNo:no,name:file.name,contentBase64}});}
-   await load();notify('Накладная biriktirildi');
+   const res=r.source==='legacy'?await attachLegacyPdf({id:r.ref,file,replace})
+    :await attachDayPdf({orderId:order.id,productId:r.productId,date:r.date,index:r.index,dispatchNo:r.dispatchNo||t.rows.find(x=>x.dispatchNo)?.dispatchNo||'',file,replace});
+   if(!res)return;
+   await load();notify(pdfMsg(res,replace));
   }catch(e){notify(e.message);}
  }
+ const pickPdf=(label,fn)=><label className="linkbtn" style={{cursor:'pointer'}}>{label}<input type="file" accept="application/pdf" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';fn(f);}}/></label>;
  const pdfLink=r=>r.pdf?<button className="linkbtn" onClick={()=>openPdf(r.pdf.kind==='day'?'/dispatch-documents/'+r.pdf.id+'/pdf':'/finance/archive/legacy-shipments/'+r.pdf.id+'/pdf').catch(e=>notify(e.message))}>PDF ↗</button>:null;
 
  return <div className="logistics">
@@ -104,7 +107,7 @@ export default function LogisticsTab({notify}) {
       <td>{r.code}{r.resale&&<span className="pill st-tayyor" title="Prixod tovar: boshqa zavoddan olingan, omborimizga tegmaydi" style={{marginLeft:6}}>Prixod</span>}</td><td className="n"><strong>{fmtN(r.qty)}</strong></td>
       {ri===0&&<><td rowSpan={t.rows.length}>{t.first.place||'—'}</td><td rowSpan={t.rows.length}>{t.first.dispatchNo?'№'+t.first.dispatchNo:'—'}</td><td rowSpan={t.rows.length}>{t.first.vehicle||'—'}</td>
        <td rowSpan={t.rows.length} className="n"><button className="linkbtn" title="Summani o‘zgartirish" onClick={()=>editCost(o,t)}>{costText(t.first.cost)||'+ summa'}</button></td></>}
-      <td>{pdfLink(r)||(o.id?<label className="linkbtn" style={{cursor:'pointer'}}>PDF biriktirish<input type="file" accept="application/pdf" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';attach(o,r,f);}}/></label>:<span className="muted">—</span>)}</td>
+      <td>{r.pdf?<>{pdfLink(r)}{o.id&&<span className="muted" style={{marginLeft:6,fontSize:12}}>{pickPdf('almashtirish',f=>attach(o,t,r,f,true))}</span>}</>:(o.id?pickPdf('PDF biriktirish',f=>attach(o,t,r,f)):<span className="muted">—</span>)}</td>
      </tr>))}</tbody></table></div>}
    </section>;})}
    {!orders.length&&<div className="empty">{s?'Hech narsa topilmadi.':'Jo‘natmalar yo‘q.'}</div>}

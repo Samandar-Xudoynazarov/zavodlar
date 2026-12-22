@@ -103,5 +103,39 @@ try {
  // hisobotni qayta saqlash biriktirilgan накладнаяni buzmaydi
  const dday=(await call('/days/2025-06-03')).body;const resave=await call('/days/2025-06-03','PUT',{shipments:dday.shipments,baseVersion:dday.version});assert.equal(resave.status,200,JSON.stringify(resave.body));
  assert.equal(resave.body.shipments[1].dispatchId,att.body.dispatchId);
+ // eski jo'natma: PDF butun reysga (shu kun + shu накладная raqami), almashtirish
+ const lg=[];for(let k=0;k<2;k++){const x=await call(P,'POST',{requestId:crypto.randomUUID(),productId:p2.id,qty:0.01,date:'2025-06-10',dispatchNo:'№ L-9',vehicle:'10 A 100 AA'});assert.equal(x.status,201,JSON.stringify(x.body));lg.push(x.body.id);}
+ const lgOther=(await call(P,'POST',{requestId:crypto.randomUUID(),productId:p2.id,qty:0.01,date:'2025-06-10',dispatchNo:'L-10',vehicle:'10 A 100 AA'})).body.id;
+ const la=await call('/finance/archive/legacy-shipments/'+lg[0]+'/pdf','POST',{name:'L9.pdf',contentBase64:pdf});assert.equal(la.status,200,JSON.stringify(la.body));assert.equal(la.body.count,2);
+ assert.ok((await one('SELECT size_bytes FROM legacy_shipments WHERE id=$1',[lg[1]])).sizeBytes>0,'reysdagi ikkinchi yozuvga ham');
+ assert.equal((await one('SELECT size_bytes FROM legacy_shipments WHERE id=$1',[lgOther])).sizeBytes,0,'boshqa накладная tegilmaydi');
+ assert.equal((await call('/finance/archive/legacy-shipments/'+lg[1]+'/pdf','POST',{name:'L9.pdf',contentBase64:pdf})).status,409);
+ const pdf2=Buffer.from('%PDF-1.4\nscan\n%%EOF').toString('base64');
+ const lr=await call('/finance/archive/legacy-shipments/'+lg[1]+'/pdf','POST',{name:'L9-scan.pdf',contentBase64:pdf2,replace:true});assert.equal(lr.status,200,JSON.stringify(lr.body));assert.equal(lr.body.count,2);
+ assert.equal((await call('/finance/archive/legacy-shipments/'+lg[0]+'/pdf')).body,Buffer.from(pdf2,'base64').toString());
+ for(const id of [...lg,lgOther])assert.equal((await call('/finance/archive/legacy-shipments/'+id+'/void','POST',{reason:'test'})).status,200);
+ // kunlik hisobot: PDF butun mashinaga, ogohlantirishlar, almashtirish (09.11 dagi holat)
+ await one("INSERT INTO days(factory_id,date,shipments) VALUES($1,'2025-06-04',$2) RETURNING date",[f.id,JSON.stringify([
+  {productId:p1.id,qty:6,orderId:order.id,customer:'TTC',vehicle:'75 T 962 OA'},{productId:p2.id,qty:6,orderId:order.id,customer:'TTC',vehicle:'75T962OA'},
+  {productId:p2.id,qty:4,orderId:order.id,customer:'TTC',vehicle:'75 M 424 AB'},{productId:p1.id,qty:4,orderId:order.id,customer:'TTC',vehicle:'75 M 424 AB'},
+  {productId:p1.id,qty:1,orderId:order.id,customer:'Boshqa',vehicle:'75 M 424 AB'}])]);
+ const D4={date:'2025-06-04',name:'n.pdf',contentBase64:pdf},dayLines=async()=>(await one("SELECT shipments FROM days WHERE factory_id=$1 AND date='2025-06-04'",[f.id])).shipments;
+ const a175=await call(DP,'POST',{...D4,productId:p1.id,index:0,dispatchNo:'175/11'});assert.equal(a175.status,200,JSON.stringify(a175.body));assert.equal(a175.body.count,2,'mashinaning ikkala qatori');
+ let dl4=await dayLines();assert.equal(dl4[1].dispatchId,a175.body.dispatchId);assert.equal(dl4[1].dispatchNo,'175/11');assert.equal(dl4[2].dispatchId,undefined);
+ const dup=await call(DP,'POST',{...D4,productId:p2.id,index:2,dispatchNo:'№ 175/11'});assert.equal(dup.status,409);assert.equal(dup.body.confirm,true,'boshqa mashinada shu raqam');assert.match(dup.body.error,/75 T 962 OA/);
+ assert.equal((await dayLines())[2].dispatchId,undefined,'ogohlantirishda hech narsa yozilmaydi');
+ const a174=await call(DP,'POST',{...D4,productId:p2.id,index:2,dispatchNo:'174/11'});assert.equal(a174.status,200,JSON.stringify(a174.body));assert.equal(a174.body.count,2,'qabul qiluvchisi boshqa qator kirmaydi');
+ dl4=await dayLines();assert.equal(dl4[3].dispatchId,a174.body.dispatchId);assert.equal(dl4[4].dispatchId,undefined);
+ const again=await call(DP,'POST',{...D4,productId:p1.id,index:3,dispatchNo:'174/11'});assert.equal(again.status,409);assert.notEqual(again.body.confirm,true);
+ const rep=await call(DP,'POST',{...D4,contentBase64:pdf2,productId:p1.id,index:3,dispatchNo:'174/11',replace:true});assert.equal(rep.status,200,JSON.stringify(rep.body));assert.equal(rep.body.count,2);
+ dl4=await dayLines();assert.equal(dl4[2].dispatchId,rep.body.dispatchId);assert.equal(dl4[3].dispatchId,rep.body.dispatchId);assert.equal(dl4[0].dispatchId,a175.body.dispatchId);
+ assert.equal((await call('/dispatch-documents/'+rep.body.dispatchId+'/pdf')).body,Buffer.from(pdf2,'base64').toString());
+ // eski ma'lumot: bitta mashina qatorlarida har xil raqam (накладная hujjatisiz) — ogohlantirish, keyin force
+ await one("INSERT INTO days(factory_id,date,shipments) VALUES($1,'2025-06-05',$2) RETURNING date",[f.id,JSON.stringify([
+  {productId:p1.id,qty:1,orderId:order.id,customer:'TTC',vehicle:'01 B 222 BB',dispatchNo:'X-1'},{productId:p2.id,qty:1,orderId:order.id,customer:'TTC',vehicle:'01 B 222 BB',dispatchNo:'X-2'}])]);
+ const mix={date:'2025-06-05',name:'x.pdf',contentBase64:pdf,productId:p1.id,index:0,dispatchNo:'X-1'};
+ const mw=await call(DP,'POST',mix);assert.equal(mw.status,409);assert.equal(mw.body.confirm,true);assert.match(mw.body.error,/X-2/);
+ const mf=await call(DP,'POST',{...mix,force:true});assert.equal(mf.status,200,JSON.stringify(mf.body));assert.equal(mf.body.count,2);
+ assert.equal((await one("SELECT shipments FROM days WHERE factory_id=$1 AND date='2025-06-05'",[f.id])).shipments[1].dispatchNo,'X-1');
  console.log('PASS: eski jo‘natmalar, PDF накладная, buyurtma soni, faktura bog‘liqligi, oy bo‘yicha hisob-kitob, boshlang‘ich qoldiq, oy qulfi');
 } finally {if(server)await new Promise(r=>server.close(r));await getPool().end();await management.query('DROP SCHEMA '+schema+' CASCADE');await management.end();}

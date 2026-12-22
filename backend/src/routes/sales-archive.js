@@ -71,28 +71,42 @@ r.post('/orders/:id/legacy-shipments', async (req, res) => {
   res.status(result.repeat ? 200 : 201).json(result.doc);
 });
 
-// Keyinroq накладная PDF biriktirish (faqat PDF hali yo'q bo'lsa; almashtirish uchun yozuvni bekor qilib qayta kiriting)
+// Накладная raqami va mashina raqamini solishtirish uchun (bo'sh joy, № belgisi hisobga olinmaydi)
+const normNo = (s) => String(s || '').replace(/[№#\s]/g, '').toLowerCase();
+const plate = (s) => String(s || '').replace(/\s+/g, '').toUpperCase();
+
+// Keyinroq накладная PDF biriktirish yoki almashtirish (replace). PDF butun reysga yoziladi:
+// shu kuni shu накладная raqamli (raqam bo'lmasa — shu mashinadagi) PDF'siz eski jo'natmalar ham shu faylni oladi.
 r.post('/legacy-shipments/:id/pdf', async (req, res) => {
   if (!isId(req.params.id)) throw new ValidationError('Yozuv topilmadi');
   const b = req.body || {};
   const pdf = pdfContent(b.contentBase64);
+  const replace = !!b.replace;
   const result = await tx(async (c) => {
     await financeLock(c, req.factoryId);
-    const s = await one('SELECT id,order_id,date,dispatch_no,size_bytes,voided_at FROM legacy_shipments WHERE factory_id=$1 AND id=$2 FOR UPDATE', [req.factoryId, req.params.id], c);
+    const s = await one('SELECT id,order_id,date,dispatch_no,vehicle,size_bytes,voided_at FROM legacy_shipments WHERE factory_id=$1 AND id=$2 FOR UPDATE', [req.factoryId, req.params.id], c);
     if (!s || s.voidedAt) throw new ConflictError('Yozuv topilmadi yoki bekor qilingan');
-    if (s.sizeBytes > 0) throw new ConflictError('PDF allaqachon biriktirilgan. Almashtirish uchun yozuvni bekor qilib, qayta kiriting');
+    if (s.sizeBytes > 0 && !replace) throw new ConflictError('PDF allaqachon biriktirilgan. Almashtirish uchun «PDF almashtirish»ni bosing');
     await assertOpen(c, req.factoryId, s.date);
+    const others = await rows('SELECT id,dispatch_no,vehicle,size_bytes FROM legacy_shipments WHERE factory_id=$1 AND date=$2 AND voided_at IS NULL AND id<>$3 FOR UPDATE', [req.factoryId, s.date, s.id], c);
+    const sameTrip = (x) => (normNo(s.dispatchNo) ? normNo(x.dispatchNo) === normNo(s.dispatchNo) : !normNo(x.dispatchNo) && !!plate(s.vehicle) && plate(x.vehicle) === plate(s.vehicle));
+    const ids = [s.id, ...others.filter((x) => sameTrip(x) && (replace || !(x.sizeBytes > 0))).map((x) => x.id)];
     const no = text(b.dispatchNo, 80);
-    const doc = await one(`UPDATE legacy_shipments SET name=$3,content_base64=$4,size_bytes=$5,dispatch_no=CASE WHEN $6<>'' THEN $6 ELSE dispatch_no END WHERE factory_id=$1 AND id=$2 RETURNING ${cols}`,
-      [req.factoryId, s.id, text(b.name, 160) || 'Nakladnaya.pdf', await saveBase64(b.contentBase64), pdf.length, no], c);
-    return { o: await scopedOrder(c, req.factoryId, s.orderId), doc };
+    const ref = await saveBase64(b.contentBase64);
+    const docs = await rows(`UPDATE legacy_shipments SET name=$3,content_base64=$4,size_bytes=$5,dispatch_no=CASE WHEN $6<>'' THEN $6 ELSE dispatch_no END WHERE factory_id=$1 AND id = ANY($2::uuid[]) RETURNING ${cols}`,
+      [req.factoryId, ids, text(b.name, 160) || 'Nakladnaya.pdf', ref, pdf.length, no], c);
+    const doc = docs.find((d) => d.id === s.id);
+    return { o: await scopedOrder(c, req.factoryId, s.orderId), doc, count: docs.length };
   });
-  await audit(req, { action: 'update', entity: 'legacy_shipment', entityId: result.doc.id, label: label(result.o, result.doc) + ' · PDF', after: result.doc });
-  res.json(result.doc);
+  await audit(req, { action: 'update', entity: 'legacy_shipment', entityId: result.doc.id, label: label(result.o, result.doc) + (replace ? ' · PDF almashtirildi' : ' · PDF') + (result.count > 1 ? ` (reysdagi ${result.count} ta jo‘natma)` : ''), after: result.doc });
+  res.json({ ...result.doc, count: result.count });
 });
 
-// Kunlik hisobotdagi (накладная yuklash bo'limi bo'lmagan paytda kiritilgan) jo'natmaga keyinroq накладная PDF biriktirish.
-// Faqat hujjat qo'shiladi: miqdor, sana, mashina o'zgarmaydi, shuning uchun yopilgan oyga ham ruxsat.
+// Kunlik hisobotdagi jo'natmaga keyinroq накладная PDF biriktirish yoki almashtirish (replace).
+// PDF butun reysga yoziladi: shu kunning shu mashina + qabul qiluvchi (+ Prixod belgisi) qatorlari — bitta накладная,
+// xuddi kunlik hisobotdagi mashina kartasidek. Raqam shu mashinaning boshqa raqamidan farq qilsa yoki shu kuni
+// boshqa mashinada ham bo'lsa — force bo'lmaguncha yozilmaydi, ogohlantirish (confirm) qaytadi.
+// Faqat hujjat o'zgaradi: miqdor, sana, mashina o'zgarmaydi, shuning uchun yopilgan oyga ham ruxsat.
 r.post('/orders/:id/day-shipments/pdf', async (req, res) => {
   const b = req.body || {};
   const idx = Number(b.index);
@@ -100,6 +114,7 @@ r.post('/orders/:id/day-shipments/pdf', async (req, res) => {
   const productId = String(b.productId || '').toLowerCase();
   if (!isId(productId)) throw new ValidationError('Mahsulot topilmadi');
   const pdf = pdfContent(b.contentBase64);
+  const replace = !!b.replace;
   const result = await tx(async (c) => {
     await financeLock(c, req.factoryId);
     await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['day:' + req.factoryId + ':' + b.date]);
@@ -109,23 +124,48 @@ r.post('/orders/:id/day-shipments/pdf', async (req, res) => {
     const line = shipments[idx];
     if (!line || String(line.orderId || '').toLowerCase() !== o.id || String(line.productId || '').toLowerCase() !== productId)
       throw new ConflictError('Jo‘natish topilmadi yoki o‘zgargan. Oynani qayta oching');
-    if (line.dispatchId) {
-      const has = await one('SELECT 1 AS x FROM dispatch_documents WHERE factory_id=$1 AND id=$2', [req.factoryId, line.dispatchId], c);
-      if (has) throw new ConflictError('Bu jo‘natmaga накладная allaqachon biriktirilgan');
+
+    const orderIds = [...new Set(shipments.map((s) => String(s?.orderId || '').toLowerCase()).filter(isId))];
+    const customers = new Map((orderIds.length ? await rows('SELECT id,customer FROM orders WHERE factory_id=$1 AND id = ANY($2::uuid[])', [req.factoryId, orderIds], c) : []).map((x) => [x.id, x.customer]));
+    const docIds = [...new Set(shipments.map((s) => String(s?.dispatchId || '').toLowerCase()).filter(isId))];
+    const docNo = new Map((docIds.length ? await rows('SELECT id,number FROM dispatch_documents WHERE factory_id=$1 AND id = ANY($2::uuid[])', [req.factoryId, docIds], c) : []).map((x) => [x.id, x.number || '']));
+    const hasDoc = (s) => docNo.has(String(s?.dispatchId || '').toLowerCase());
+    const numOf = (s) => (hasDoc(s) ? docNo.get(String(s.dispatchId).toLowerCase()) : s?.dispatchNo || '');
+    const tripOf = (s) => `${s.resale ? 'R' : ''}|${plate(s.vehicle)}|${String(s.customer || customers.get(String(s.orderId || '').toLowerCase()) || '').trim().toLowerCase()}`;
+    const key = tripOf(line);
+    const ids = plate(line.vehicle) ? shipments.map((s, i) => (s?.productId && tripOf(s) === key ? i : -1)).filter((i) => i >= 0) : [idx];
+
+    if (!replace && ids.some((i) => hasDoc(shipments[i])))
+      throw new ConflictError('Bu mashinaga накладная PDF allaqachon biriktirilgan. Almashtirish uchun «PDF almashtirish»ni bosing');
+    const no = text(b.dispatchNo, 80) || text(numOf(line), 80);
+
+    if (!b.force) {
+      const warn = [];
+      const differ = [...new Set(ids.map((i) => numOf(shipments[i])).filter((x) => normNo(x) && normNo(x) !== normNo(no)))];
+      if (differ.length) warn.push(`${line.vehicle} mashinasining qatorlarida накладная № ${differ.join(', ')} yozilgan — hammasi № ${no || '(raqamsiz)'} bo‘ladi.`);
+      if (normNo(no)) {
+        const cars = new Set(shipments.filter((s, i) => s && !ids.includes(i) && normNo(numOf(s)) === normNo(no)).map((s) => s.vehicle || 'mashinasiz'));
+        for (const l of await rows('SELECT dispatch_no,vehicle FROM legacy_shipments WHERE factory_id=$1 AND date=$2 AND voided_at IS NULL', [req.factoryId, b.date], c))
+          if (normNo(l.dispatchNo) === normNo(no) && plate(l.vehicle) !== plate(line.vehicle)) cars.add(l.vehicle || 'mashinasiz');
+        if (cars.size) warn.push(`№ ${no} shu kuni boshqa mashinada ham bor: ${[...cars].join(', ')}.`);
+      }
+      if (warn.length) return { confirm: warn.join('\n') };
     }
+
     const id = crypto.randomUUID();
-    const no = text(b.dispatchNo, 80) || text(line.dispatchNo, 80);
-    const linked = { ...line, dispatchId: id, dispatchNo: no };
+    const before = ids.map((i) => shipments[i]);
+    for (const i of ids) shipments[i] = { ...shipments[i], dispatchId: id, dispatchNo: no };
+    const after = ids.map((i) => shipments[i]);
     await c.query(
       'INSERT INTO dispatch_documents(id,factory_id,number,date,receiver,vehicle,name,content_base64,size_bytes,payload,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-      [id, req.factoryId, no, b.date, text(line.customer || o.customer, 160), text(line.vehicle, 40), text(b.name, 160) || 'Nakladnaya.pdf', await saveBase64(b.contentBase64), pdf.length, JSON.stringify({ shipments: [linked], attachedLater: true }), actor(req)]
+      [id, req.factoryId, no, b.date, text(line.customer || o.customer, 160), text(line.vehicle, 40), text(b.name, 160) || 'Nakladnaya.pdf', await saveBase64(b.contentBase64), pdf.length, JSON.stringify({ shipments: after, attachedLater: true, replaced: replace }), actor(req)]
     );
-    shipments[idx] = linked;
     await c.query('UPDATE days SET shipments=$3,version=version+1,updated_at=now() WHERE factory_id=$1 AND date=$2', [req.factoryId, b.date, JSON.stringify(shipments)]);
-    return { o, id, no, before: line, after: linked };
+    return { o, id, no, before, after, count: ids.length };
   });
-  await audit(req, { action: 'update', entity: 'day', entityId: b.date, label: `№${result.o.no} ${result.o.customer} · jo‘natma ${b.date} · накладная PDF biriktirildi${result.no ? ' (' + result.no + ')' : ''}`, before: result.before, after: result.after });
-  res.json({ dispatchId: result.id, dispatchNo: result.no });
+  if (result.confirm) return res.status(409).json({ error: result.confirm, confirm: true });
+  await audit(req, { action: 'update', entity: 'day', entityId: b.date, label: `№${result.o.no} ${result.o.customer} · jo‘natma ${b.date} · накладная PDF ${replace ? 'almashtirildi' : 'biriktirildi'}${result.no ? ' (' + result.no + ')' : ''}${result.count > 1 ? ` · ${result.count} qator` : ''}`, before: result.before, after: result.after });
+  res.json({ dispatchId: result.id, dispatchNo: result.no, count: result.count });
 });
 
 r.get('/legacy-shipments/:id/pdf', async (req, res) => {
