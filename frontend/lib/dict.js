@@ -5,6 +5,14 @@
 
 import { HR_RU } from './hr-dict';
 import { KR_EXTRA, RU_EXTRA } from './dict-ru-extra';
+import { KR_IMPORT, RU_IMPORT } from './dict-import';
+
+// «{1} ta faktura» kabi server xabarlari: {1}, {2} o'rnida har xil qiymat keladi
+const importPatterns = (map) =>
+  Object.entries(map).filter(([k]) => /\{\d\}/.test(k)).map(([k, v]) => [
+    new RegExp("^" + k.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\d\}/g, "(.+)") + "$"),
+    v.replace(/\{(\d)\}/g, "$$$1"),
+  ]);
 export const DICT = {
   kr: {
     ...KR_EXTRA,
@@ -50,6 +58,7 @@ export const DICT = {
     "Excel'da «Наименование» ustuni topilmadi — oylik reja shaklidagi faylni tanlang": "Excel'да «Наименование» устуни топилмади — ойлик режа шаклидаги файлни танланг",
     "Excel'da kunlar (1, 2, 3 …) ustunlari topilmadi": "Excel'да кунлар (1, 2, 3 …) устунлари топилмади",
     "Excel'da mahsulot qatorlari topilmadi": "Excel'да маҳсулот қаторлари топилмади",
+    ...KR_IMPORT,
   },
 
   ru: {
@@ -1718,6 +1727,7 @@ export const DICT = {
     "Summa ustunini PDF'ga chiqarish": "Выводить столбец «Сумма» в PDF",
     "Bu kunda jo'natish yozilmagan. «Договор №» ni tanlang, keyin «Наименование» katagini bosing — shu shartnomadagi mahsulot kodlari chiqadi. Soni, summa va ob'ektni o'zingiz yozasiz.": "За этот день отгрузка не записана. Выберите «Договор №», затем нажмите на ячейку «Наименование» — появятся коды изделий этого договора. Количество, сумму и объект вводите сами.",
     "Topilmadi": "Не найдено",
+    ...RU_IMPORT, // Excel orqali kiritilgan tarjimalar ustun turadi
   },
 
   ruPatterns: [
@@ -1732,5 +1742,13 @@ export const DICT = {
     [/^Chiqim: (.*)$/, "Расход: $1"],
     [/^O'chirilayotgan andozaga (\d+) ta mahsulot bog'langan — avval ularni boshqa andozaga o'tkazing$/, "К удаляемому шаблону привязано изделий: $1 — сначала переведите их в другой шаблон"],
     [/^Ko'rsatkich oldingisidan kam bo'lishi mumkin emas \((.*)\)$/, "Показание не может быть меньше предыдущего ($1)"],
+    [/^Nakladnoy( №\S+)?$/, "Накладная$1"],
+    [/^(?:Faktura|faktura) №(\S+)$/, "Счёт-фактура №$1"],
+    [/^Buyurtma №(\S+)$/, "Заказ №$1"],
+    [/^Hujjat №(\S+)$/, "Документ №$1"],
+    [/^QQSsiz ([\d.,\s]+)$/, "Без НДС $1"],
+    [/^QQS ([\d.,\s]+)$/, "НДС $1"],
+    [/^([\d.,\s]+) dona$/, "$1 шт."],
+    ...importPatterns(RU_IMPORT),
   ],
 };

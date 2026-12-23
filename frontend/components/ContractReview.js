@@ -1,5 +1,5 @@
 "use client";
-import { show } from "@/lib/i18n";
+import { tr, show } from "@/lib/i18n";
 import { useState, useRef, useEffect } from "react";
 import { api } from "@/lib/api";
 import { fmtN } from "@/lib/calc";
@@ -181,20 +181,20 @@ export default function ContractReview({
         e.preventDefault();
         if (busy !== "save") onClose();
       }}
-      aria-label="Shartnomani tekshirish"
+      aria-label={tr("Shartnomani tekshirish")}
     >
       <form onSubmit={save}>
         <header className="finance-heading">
           <div>
-            <small>Shartnoma PDF</small>
-            <h2>Shartnomani tekshirish</h2>
+            <small>{tr("Shartnoma PDF")}</small>
+            <h2>{tr("Shartnomani tekshirish")}</h2>
           </div>
           <button type="button" className="btn" disabled={busy === "save"} onClick={onClose}>
-            Yopish
+            {tr("Yopish")}
           </button>
         </header>
         <label className="field">
-          Asl shartnoma (PDF, 8 MB gacha)
+          {tr("Asl shartnoma (PDF, 8 MB gacha)")}
           <input
             required
             type="file"
@@ -203,7 +203,7 @@ export default function ContractReview({
             onChange={(e) => e.target.files[0] && load(e.target.files[0])}
           />
         </label>
-        {busy === "read" && <p role="status">Shartnoma sahifalari o‘qilmoqda…</p>}
+        {busy === "read" && <p role="status">{tr("Shartnoma sahifalari o‘qilmoqda…")}</p>}
         {notice && (
           <p className="hint" role="status">
             {notice}
@@ -215,7 +215,7 @@ export default function ContractReview({
               {focus?.region && parsed.previews?.[focus.page] ? (
                 <>
                   <div className="contract-source">
-                    <img src={parsed.previews[focus.page]} alt={"Shartnoma · " + focus.page + "-sahifa"} />
+                    <img src={parsed.previews[focus.page]} alt={tr("Shartnoma · ") + focus.page + tr("-sahifa")} />
                     <span
                       style={{
                         left: focus.region.left * 100 + "%",
@@ -226,13 +226,13 @@ export default function ContractReview({
                     />
                   </div>
                   <button type="button" className="linkbtn" onClick={() => setFocus(null)}>
-                    To‘liq PDFni ko‘rish
+                    {tr("To‘liq PDFni ko‘rish")}
                   </button>
                 </>
               ) : (
                 url && (
                   <iframe
-                    title="Shartnomaning asl PDF fayli"
+                    title={tr("Shartnomaning asl PDF fayli")}
                     src={
                       url +
                       "#page=" +
@@ -246,64 +246,64 @@ export default function ContractReview({
             <fieldset disabled={!!busy}>
               <div className="form-grid">
                 <label>
-                  Shartnoma turi
+                  {tr("Shartnoma turi")}
                   <select
                     disabled={!!supplier || lockKind}
                     value={kind}
                     onChange={(e) => chooseKind(e.target.value)}
                   >
-                    <option value="sale">Sotuv · zavod bajaruvchi</option>
-                    <option value="purchase">Xarid · zavod buyurtmachi</option>
+                    <option value="sale">{tr("Sotuv · zavod bajaruvchi")}</option>
+                    <option value="purchase">{tr("Xarid · zavod buyurtmachi")}</option>
                   </select>
                 </label>
                 <label>
-                  {kind === "sale" ? "Buyurtmachi" : "Ta’minotchi"}
+                  {kind === "sale" ? tr("Buyurtmachi") : tr("Ta’minotchi")}
                   <input required readOnly={!!supplier} value={party} onChange={(e) => setParty(e.target.value)} />
                 </label>
                 <label>
-                  Shartnoma №<input required value={no} onChange={(e) => setNo(e.target.value)} />
+                  {tr("Shartnoma №")}<input required value={no} onChange={(e) => setNo(e.target.value)} />
                 </label>
                 <label>
-                  Shartnoma sanasi
+                  {tr("Shartnoma sanasi")}
                   <input required type="date" value={date} onChange={(e) => setDate(e.target.value)} />
                 </label>
                 {kind === "sale" && (
                   <label>
-                    Holat
+                    {tr("Holat")}
                     <select value={status} onChange={(e) => setStatus(e.target.value)}>
-                      <option value="yangi">Yangi</option>
-                      <option value="jarayonda">Jarayonda</option>
-                      <option value="topshirildi">Yakunlangan</option>
+                      <option value="yangi">{tr("Yangi")}</option>
+                      <option value="jarayonda">{tr("Jarayonda")}</option>
+                      <option value="topshirildi">{tr("Yakunlangan")}</option>
                     </select>
                   </label>
                 )}
                 <label>
-                  PDF bo‘yicha jami, so‘m
+                  {tr("PDF bo‘yicha jami, so‘m")}
                   <input
                     type="number"
                     min=".01"
                     step=".01"
                     value={original}
-                    placeholder="Qatorlar jami"
+                    placeholder={tr("Qatorlar jami")}
                     onChange={(e) => setOriginal(e.target.value)}
                   />
                 </label>
               </div>
-              <h3>Shartnoma mahsulotlari</h3>
+              <h3>{tr("Shartnoma mahsulotlari")}</h3>
               {lines.map((l, i) =>
                 l.removed ? (
                   <div className="contract-removed" key={l.key}>
-                    {show(l.name)} · Olib tashlandi{" "}
+                    {show(l.name)} · {tr("Olib tashlandi")}{" "}
                     <button type="button" className="linkbtn" onClick={() => edit(l.key, { removed: false })}>
-                      Qaytarish
+                      {tr("Qaytarish")}
                     </button>
                   </div>
                 ) : (
                   <div className="contract-line" key={l.key} onFocus={() => setFocus(l)}>
                     <label>
-                      PDFdagi nomi
+                      {tr("PDFdagi nomi")}
                       {l.name && /[@®™]/.test(l.name) && (
-                        <small className="contract-decision">Skan markasini asl nusxa bilan tekshiring</small>
+                        <small className="contract-decision">{tr("Skan markasini asl nusxa bilan tekshiring")}</small>
                       )}
                       <input
                         required
@@ -319,7 +319,7 @@ export default function ContractReview({
                       />
                     </label>
                     <label>
-                      Katalogdagi {kind === "sale" ? "mahsulot" : "material"}
+                      {tr("Katalogdagi")} {kind === "sale" ? tr("mahsulot") : tr("material")}
                       <select
                         required={kind === "purchase" || !l.create}
                         value={(kind === "sale" ? l.productId : l.materialId) || ""}
@@ -330,7 +330,7 @@ export default function ContractReview({
                           })
                         }
                       >
-                        <option value="">{l.create ? "Yangi nom bilan saqlanadi" : "Tanlang"}</option>
+                        <option value="">{l.create ? tr("Yangi nom bilan saqlanadi") : tr("Tanlang")}</option>
                         {(kind === "sale" ? products : materials).map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.code && p.code + " · "}
@@ -341,23 +341,23 @@ export default function ContractReview({
                     </label>
                     {kind === "sale" && !l.productId && (
                       <div className="contract-decision">
-                        {l.create ? "PTO hisobini kutmoqda" : "Mahsulot katalogda yo‘q. Qo‘shilsinmi?"}{" "}
+                        {l.create ? tr("PTO hisobini kutmoqda") : tr("Mahsulot katalogda yo‘q. Qo‘shilsinmi?")}{" "}
                         <button
                           type="button"
                           className="btn sm"
                           aria-pressed={!!l.create}
                           onClick={() => edit(l.key, { create: true })}
                         >
-                          Ha, qo‘shish
+                          {tr("Ha, qo‘shish")}
                         </button>{" "}
                         <button type="button" className="btn sm" onClick={() => edit(l.key, { removed: true })}>
-                          Yo‘q, olib tashlash
+                          {tr("Yo‘q, olib tashlash")}
                         </button>
                       </div>
                     )}
                     <div className="contract-numbers">
                       <label>
-                        Miqdor
+                        {tr("Miqdor")}
                         <input
                           type="number"
                           min={kind === "sale" ? 1 : 0.000001}
@@ -368,11 +368,11 @@ export default function ContractReview({
                         />
                       </label>
                       <label>
-                        Birlik
+                        {tr("Birlik")}
                         <input required value={l.unit} onChange={(e) => edit(l.key, { unit: e.target.value })} />
                       </label>
                       <label>
-                        Birlik narxi
+                        {tr("Birlik narxi")}
                         <input
                           type="number"
                           min=".01"
@@ -383,7 +383,7 @@ export default function ContractReview({
                         />
                       </label>
                       <label>
-                        Jami (QQS bilan)
+                        {tr("Jami (QQS bilan)")}
                         <input
                           type="number"
                           min=".01"
@@ -396,7 +396,7 @@ export default function ContractReview({
                     </div>
                     {kind === "purchase" && (
                       <label>
-                        Bir shartnoma birligidagi ombor miqdori (
+                        {tr("Bir shartnoma birligidagi ombor miqdori")} (
                         {materials.find((m) => m.id === l.materialId)?.unit || "—"})
                         <input
                           required
@@ -410,27 +410,27 @@ export default function ContractReview({
                     )}
                     {(kind === "purchase" || l.productId) && (
                       <button type="button" className="linkbtn" onClick={() => edit(l.key, { removed: true })}>
-                        {i + 1}-qatorni olib tashlash
+                        {i + 1}{tr("-qatorni olib tashlash")}
                       </button>
                     )}
                   </div>
                 ),
               )}
               <button type="button" className="btn" onClick={() => setLines((ls) => [...ls, blank()])}>
-                + Qator
+                {tr("+ Qator")}
               </button>
             </fieldset>
           </div>
         )}
         {error && (
           <p className="err" role="alert">
-            {error}
+            {tr(error)}
           </p>
         )}
         <footer className="finance-heading">
-          <strong>Qabul qilingan jami · {fmtN(total, 2)} so‘m</strong>
+          <strong>{tr("Qabul qilingan jami")} · {fmtN(total, 2)} {tr("so‘m")}</strong>
           <button className="btn primary" disabled={!source || !!busy || !accepted.length}>
-            {busy === "save" ? "Saqlanmoqda…" : "Saqlash"}
+            {busy === "save" ? tr("Saqlanmoqda…") : tr("Saqlash")}
           </button>
         </footer>
       </form>

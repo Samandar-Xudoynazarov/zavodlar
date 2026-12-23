@@ -50,9 +50,25 @@ try {
  assert.equal(c.status,200);
  assert.deepEqual(c.body.items.map(x=>x.text).sort(),['Sement savdo','Кабельный лоток']);
  assert.equal((await call('/glossary/candidates','GET',undefined,users.kuzatuvchi)).status,403);
+ // Excel import: yangi qo'shiladi, id bilan yangilanadi, bo'sh katak o'chirmaydi, xato qator qolganlarini to'xtatmaydi
+ const imp=await call('/glossary/import','POST',{items:[
+  {row:2,uz:'Kabel lotogi',ru:'Кабельный лоток'},
+  {row:3,id:a.body.id,uz:'',ru:'Анкерная плита'},
+  {row:4,uz:'Sement savdo',ru:''},
+  {row:5,uz:'Yangi nom',ru:'анкерная ПЛИТА',id:'00000000-0000-0000-0000-000000000000'},
+  {row:6,id:a.body.id,uz:'Kabel lotogi',ru:'Анкерная плита'},
+ ]},users.pto);
+ assert.equal(imp.status,200,JSON.stringify(imp.body));
+ assert.deepEqual([imp.body.created,imp.body.updated,imp.body.errors.map(e=>e.row)],[1,1,[4,5,6]]);
+ const after=(await call('/glossary')).body.items.find(e=>e.id===a.body.id);
+ assert.equal(after.uz,'Anker plita');assert.equal(after.ru,'Анкерная плита');
+ assert.equal((await call('/glossary/import','POST',{items:[{row:2,uz:'Kabel lotogi',ru:'Кабельный лоток'}]})).body.same,1);
+ assert.equal((await call('/glossary/import','POST',{items:[]})).status,400);
+ assert.equal((await call('/glossary/import','POST',{items:[{uz:'x',ru:'y'}]},users.usta)).status,403);
+ assert.equal((await call('/glossary/import','POST',{items:[{id:a.body.id,ru:'z'}]},users.other)).body.errors.length,1);
  assert.equal((await call('/glossary/'+a.body.id,'DELETE')).status,200);
  assert.equal((await call('/glossary/'+a.body.id,'DELETE')).status,404);
- assert.equal((await call('/glossary','GET')).body.items.length,1);
+ assert.equal((await call('/glossary','GET')).body.items.length,2);
  console.log('✓ glossary');
 } finally {
  server?.close();

@@ -123,7 +123,7 @@ export default function SuppliersTab({ data, openForm, notify }) {
         </div>
         <div className="r">
           <ExportButtons company={data.settings?.company} notify={notify} disabled={!shown.length} build={() => supExcel(shown, mats, period)} />
-          {["admin","rahbar","buxgalter"].includes(user?.role)&&<button className="btn" onClick={()=>setContractOpen(true)}>+ Ta’minotchi va shartnoma</button>}
+          {["admin","rahbar","buxgalter"].includes(user?.role)&&<button className="btn" onClick={()=>setContractOpen(true)}>{tr("+ Ta’minotchi va shartnoma")}</button>}
           {canStore && (
             <button className="btn primary" onClick={() => form(null)}>
               {t("+ Ta'minotchi")}

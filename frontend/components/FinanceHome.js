@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Icon from "./Icon";
 import { api } from "@/lib/api";
 import { today } from "@/lib/calc";
-import { useT } from "@/lib/i18n";
+import { show, tr, useT } from "@/lib/i18n";
 import { Kpi, Tag, short, monthLabel, shiftMonth, ddmm } from "./FinanceUi";
 import { PICK_KEY } from "./FinanceCustomers";
 import "./supplier-settlements.css";
@@ -44,29 +44,29 @@ export default function FinanceHome({ navigate }) {
   const payDue = (d.payroll?.payroll || []).reduce((s, r) => s + Math.max(0, r.balance), 0), payPeople = (d.payroll?.payroll || []).filter((r) => r.balance > 0).length;
   const locked = new Set(d.locks.filter((l) => !l.reopenedAt).map((l) => l.month));
   const alerts = [
-    ...late.slice(0, 4).map((c) => ["bad", "!", `${c.name}: muddati o‘tgan qarz ${short(c.overdue)}`, `${c.overdueDays} kun kechikkan · jami qarz ${short(c.debt)}`, () => open(c.key)]),
-    ...supLate.slice(0, 2).map((x) => ["bad", "₮", `Ta’minotchi ${x.name}: to‘lov kechikmoqda`, `Muddati o‘tgan ${short(x.overdue)}`, () => navigate("finance-settlements")]),
-    ...C.filter((c) => c.notInvoiced > 0).slice(0, 3).map((c) => ["sig", "F", `${c.name}: nakladnoy bor, faktura yo‘q`, `Fakturasiz jo‘natma ${short(c.notInvoiced)}`, () => open(c.key)]),
-    ...C.filter((c) => c.unpricedLines > 0).slice(0, 2).map((c) => ["acc", "%", `${c.name}: ${c.unpricedLines} ta mahsulotda sotuv narxi yo‘q`, "Tannarx bilan hisoblanmaydi — narxni buyurtmada kiriting", () => open(c.key)]),
+    ...late.slice(0, 4).map((c) => ["bad", "!", tr("{name}: muddati o‘tgan qarz {sum}", { name: show(c.name), sum: short(c.overdue) }), tr("{n} kun kechikkan · jami qarz {sum}", { n: c.overdueDays, sum: short(c.debt) }), () => open(c.key)]),
+    ...supLate.slice(0, 2).map((x) => ["bad", "₮", tr("Ta’minotchi {name}: to‘lov kechikmoqda", { name: show(x.name) }), tr("Muddati o‘tgan {sum}", { sum: short(x.overdue) }), () => navigate("finance-settlements")]),
+    ...C.filter((c) => c.notInvoiced > 0).slice(0, 3).map((c) => ["sig", "F", tr("{name}: nakladnoy bor, faktura yo‘q", { name: show(c.name) }), tr("Fakturasiz jo‘natma {sum}", { sum: short(c.notInvoiced) }), () => open(c.key)]),
+    ...C.filter((c) => c.unpricedLines > 0).slice(0, 2).map((c) => ["acc", "%", tr("{name}: {n} ta mahsulotda sotuv narxi yo‘q", { name: show(c.name), n: c.unpricedLines }), tr("Tannarx bilan hisoblanmaydi — narxni buyurtmada kiriting"), () => open(c.key)]),
   ];
   const months = Array.from({ length: 4 }, (_, i) => shiftMonth(month, i - 3));
   return <section className="sheet finance-module fl">
-    <div className="fl-top"><div><h2>{t("Umumiy holat")}</h2><p>{monthLabel(month)} · bugun {ddmm(today())}</p></div>
+    <div className="fl-top"><div><h2>{t("Umumiy holat")}</h2><p>{monthLabel(month)} · {tr("bugun")} {ddmm(today())}</p></div>
       <div className="fl-acts"><button className="btn" onClick={() => navigate("finance-settlements")}>{t("Ta’minotchilar")}</button><button className="btn primary" onClick={() => navigate("finance-customers")}>{t("Mijozlar")}</button></div></div>
     <div className="fl-kpis">
-      <Kpi tone="sig" label="Mijozlar qarzi" value={short(debtors.reduce((s, c) => s + c.debt, 0))} sub={debtors.length + " ta mijoz"} />
-      <Kpi tone="bad" label="Shundan muddati o‘tgan" value={short(late.reduce((s, c) => s + c.overdue, 0))} sub={late.length + " ta mijoz"} />
-      <Kpi label="Ta’minotchilarga qarz" value={short(supDebt)} sub={supLate.length ? supLate.length + " tasi kechikkan" : "kechikish yo‘q"} />
-      <Kpi label="Oylik qoldig‘i" value={d.payroll ? short(payDue) : "—"} sub={d.payroll ? monthLabel(month) + ", " + payPeople + " xodim" : "oy ochilmagan"} />
+      <Kpi tone="sig" label={tr("Mijozlar qarzi")} value={short(debtors.reduce((s, c) => s + c.debt, 0))} sub={debtors.length + tr(" ta mijoz")} />
+      <Kpi tone="bad" label={tr("Shundan muddati o‘tgan")} value={short(late.reduce((s, c) => s + c.overdue, 0))} sub={late.length + tr(" ta mijoz")} />
+      <Kpi label={tr("Ta’minotchilarga qarz")} value={short(supDebt)} sub={supLate.length ? supLate.length + tr(" tasi kechikkan") : tr("kechikish yo‘q")} />
+      <Kpi label={tr("Oylik qoldig‘i")} value={d.payroll ? short(payDue) : "—"} sub={d.payroll ? monthLabel(month) + ", " + payPeople + tr(" xodim") : tr("oy ochilmagan")} />
     </div>
     <div className="fl-grid2">
-      <div className="fl-card"><h3>Diqqat talab qiladi</h3>
-        {alerts.length ? alerts.map(([tone, ico, title, sub, go], i) => <div className="fl-alert" key={i}><span className={"fl-ico fl-tag " + tone} aria-hidden="true">{ico}</span><div><b>{title}</b><small>{sub}</small></div><button className="btn sm" onClick={go}>Ochish</button></div>)
-          : <p className="fl-note">Hammasi joyida: muddati o‘tgan qarz, fakturasiz nakladnoy yoki narxsiz mahsulot yo‘q.</p>}</div>
-      <div className="fl-card"><h3>Hisob oylari</h3>
-        <div className="fl-months">{months.map((m) => <button key={m} className={"fl-month" + (locked.has(m) ? "" : " open")} onClick={() => navigate("finance-close")}><b>{monthLabel(m)}</b><Tag tone={locked.has(m) ? "mut" : "acc"}>{locked.has(m) ? "Yopilgan" : "Ochiq"}</Tag></button>)}</div>
-        <p className="fl-note" style={{ marginTop: 12 }}>Yopilgan oyga yangi faktura, to‘lov yoki nakladnoy kiritib bo‘lmaydi. To‘g‘rilash kerak bo‘lsa, rahbar oyni sababini yozib ochadi va bu jurnalga tushadi.</p>
-        <button className="btn" style={{ marginTop: 12 }} onClick={() => navigate("finance-close")}>Oyni yopishga tayyorlash</button></div>
+      <div className="fl-card"><h3>{tr("Diqqat talab qiladi")}</h3>
+        {alerts.length ? alerts.map(([tone, ico, title, sub, go], i) => <div className="fl-alert" key={i}><span className={"fl-ico fl-tag " + tone} aria-hidden="true">{ico}</span><div><b>{title}</b><small>{sub}</small></div><button className="btn sm" onClick={go}>{tr("Ochish")}</button></div>)
+          : <p className="fl-note">{tr("Hammasi joyida: muddati o‘tgan qarz, fakturasiz nakladnoy yoki narxsiz mahsulot yo‘q.")}</p>}</div>
+      <div className="fl-card"><h3>{tr("Hisob oylari")}</h3>
+        <div className="fl-months">{months.map((m) => <button key={m} className={"fl-month" + (locked.has(m) ? "" : " open")} onClick={() => navigate("finance-close")}><b>{monthLabel(m)}</b><Tag tone={locked.has(m) ? "mut" : "acc"}>{locked.has(m) ? tr("Yopilgan") : tr("Ochiq")}</Tag></button>)}</div>
+        <p className="fl-note" style={{ marginTop: 12 }}>{tr("Yopilgan oyga yangi faktura, to‘lov yoki nakladnoy kiritib bo‘lmaydi. To‘g‘rilash kerak bo‘lsa, rahbar oyni sababini yozib ochadi va bu jurnalga tushadi.")}</p>
+        <button className="btn" style={{ marginTop: 12 }} onClick={() => navigate("finance-close")}>{tr("Oyni yopishga tayyorlash")}</button></div>
     </div>
     <div className="fin-actions">{tasks.map(([key, icon, label, desc]) => <button key={key} onClick={() => navigate(key)}>
       <span className="fin-action-icon"><Icon name={icon} size={22} /></span>

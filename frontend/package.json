@@ -6,6 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "test": "node --test tests/nakladnoy-ship.test.mjs",
+    "i18n": "node --no-warnings scripts/i18n-excel.mjs status",
+    "i18n:export": "node --no-warnings scripts/i18n-excel.mjs export",
+    "i18n:import": "node --no-warnings scripts/i18n-excel.mjs import",
     "start": "next start",
     "package:deploy": "node scripts/package-build.cjs"
   },

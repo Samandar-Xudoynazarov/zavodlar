@@ -1,5 +1,5 @@
 "use client";
-import { show } from "@/lib/i18n";
+import { tr, show } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { openPdf } from "@/lib/finance-files";
 import { fmtN, fmtDate } from "@/lib/calc";
@@ -50,39 +50,39 @@ export default function SupplierMaterials({ account, materials, refresh, notify,
   return (
     <div className="supplier-materials">
       <header className="finance-heading">
-        <h3>Material shartnomalari</h3>
+        <h3>{tr("Material shartnomalari")}</h3>
         <button className="btn primary" onClick={openContract}>
-          + Shartnoma qo‘shish
+          {tr("+ Shartnoma qo‘shish")}
         </button>
       </header>
       {contracts.map((c) => (
         <details key={c.id}>
           <summary>
-            № {c.number} · {fmtDate(c.date)} · {fmtN(c.originalTotal, 2)} so‘m
+            № {c.number} · {fmtDate(c.date)} · {fmtN(c.originalTotal, 2)} {tr("so‘m")}
           </summary>
           {c.items.map((i) => (
             <p key={i.materialId}>
-              {show(i.name)} · {fmtN(i.qty, 6)} {i.unit} × {fmtN(i.price, 2)} so‘m
+              {show(i.name)} · {fmtN(i.qty, 6)} {i.unit} × {fmtN(i.price, 2)} {tr("so‘m")}
             </p>
           ))}
           <button
             className="btn sm"
             onClick={() => openPdf("/finance/contracts/" + c.id + "/pdf", c.name).catch((e) => notify(e.message))}
           >
-            PDF ochish
+            {tr("PDF ochish")}
           </button>
         </details>
       ))}
-      <h3>Materiallar bo‘yicha qoldiq</h3>
+      <h3>{tr("Materiallar bo‘yicha qoldiq")}</h3>
       <div className="tbl-wrap">
         <table className="finance-table">
           <thead>
             <tr>
-              <th>Material</th>
-              <th>Birlik</th>
-              <th>Fakturasiz kirim</th>
-              <th>Kirimga bog‘lanmagan faktura</th>
-              <th>To‘langan avans miqdori</th>
+              <th>{tr("Material")}</th>
+              <th>{tr("Birlik")}</th>
+              <th>{tr("Fakturasiz kirim")}</th>
+              <th>{tr("Kirimga bog‘lanmagan faktura")}</th>
+              <th>{tr("To‘langan avans miqdori")}</th>
             </tr>
           </thead>
           <tbody>
@@ -103,11 +103,11 @@ export default function SupplierMaterials({ account, materials, refresh, notify,
           </tbody>
         </table>
       </div>
-      {!ids.length && <p>Ochiq material qoldig‘i yo‘q.</p>}
+      {!ids.length && <p>{tr("Ochiq material qoldig‘i yo‘q.")}</p>}
       {invoices.length > 0 && receipts.length > 0 && (
         <form className="finance-toolbar" onSubmit={link}>
           <label>
-            Faktura
+            {tr("Faktura")}
             <select
               required
               value={invoiceKey}
@@ -117,7 +117,7 @@ export default function SupplierMaterials({ account, materials, refresh, notify,
                 setQty("");
               }}
             >
-              <option value="">Tanlang</option>
+              <option value="">{tr("Tanlang")}</option>
               {invoices.map((i) => (
                 <option key={i.id + i.materialId} value={i.id + ":" + i.materialId}>
                   {i.date} · № {i.number} · {show(byId.get(i.materialId)?.name)} · {i.remaining}
@@ -126,7 +126,7 @@ export default function SupplierMaterials({ account, materials, refresh, notify,
             </select>
           </label>
           <label>
-            Haqiqiy kirim
+            {tr("Haqiqiy kirim")}
             <select
               required
               value={moveId}
@@ -137,7 +137,7 @@ export default function SupplierMaterials({ account, materials, refresh, notify,
                 );
               }}
             >
-              <option value="">Tanlang</option>
+              <option value="">{tr("Tanlang")}</option>
               {available.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.date} · {m.docNumber} · {m.remaining}
@@ -146,7 +146,7 @@ export default function SupplierMaterials({ account, materials, refresh, notify,
             </select>
           </label>
           <label>
-            Miqdor
+            {tr("Miqdor")}
             <input
               required
               type="number"
@@ -158,21 +158,21 @@ export default function SupplierMaterials({ account, materials, refresh, notify,
             />
           </label>
           <button className="btn" disabled={busy || !receipt}>
-            Kirimga bog‘lash
+            {tr("Kirimga bog‘lash")}
           </button>
         </form>
       )}
       {error && (
         <p role="alert" className="err">
-          {error}
+          {tr(error)}
         </p>
       )}
       {matches.length > 0 && (
         <details>
-          <summary>Kirimga bog‘langan fakturalar · {matches.length}</summary>
+          <summary>{tr("Kirimga bog‘langan fakturalar")} · {matches.length}</summary>
           {matches.map((m) => (
             <p key={m.id}>
-              {fmtDate(m.receiptDate)} kirim ← № {m.number} ({fmtDate(m.invoiceDate)}) ·{" "}
+              {fmtDate(m.receiptDate)} {tr("kirim ← №")} {m.number} ({fmtDate(m.invoiceDate)}) ·{" "}
               {show(byId.get(m.materialId)?.name)} · {m.qty} {byId.get(m.materialId)?.unit}
             </p>
           ))}

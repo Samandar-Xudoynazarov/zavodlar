@@ -43,3 +43,14 @@
 .pl-factory strong{font-size:20px}
 .pl-factory small{color:var(--ink-2)}
 @media(max-width:900px){.pl-grid{grid-template-columns:1fr}.pl-chart{height:190px;gap:3px}.pl-col{padding:4px 2px}.pl-val{white-space:normal;font-size:11px;line-height:1.15;overflow:visible}}
+/* Lug'at: tarjima holati va Excel */
+.gl-cover{max-width:760px;font-variant-numeric:tabular-nums}
+.gl-cover .n{text-align:right}
+.gl-full{color:var(--ok)}
+.gl-part{color:var(--signal);font-weight:600}
+.gl-excel{margin:14px 0 20px}
+.gl-excel .fl-card{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.gl-excel h3{margin:0}
+.fl .fl-kpis+h3{margin-top:18px}
+.gl-excel .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.gl-excel .btn:focus-within{outline:2px solid var(--accent);outline-offset:3px}

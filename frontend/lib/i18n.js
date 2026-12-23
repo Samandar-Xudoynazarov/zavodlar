@@ -35,15 +35,20 @@ const KR = normDict(DICT.kr);
 const lookup = (map, s) => (map[s] !== undefined ? map[s] : map[normApos(s)]);
 
 /* ---------- tarjima ---------- */
+// «Sana *», « · STIR » kabi matnda chetdagi belgilar kalitga kirmaydi: o'rtasi tarjima qilinadi
+const EDGES = /^([\s·]*)([\s\S]*?)([\s·*:]*)$/;
 function toRu(s) {
   const hit = lookup(RU, s);
   if (hit !== undefined) return hit;
+  const [, lead, core, trail] = s.match(EDGES);
+  if (core && core !== s) return lead + toRu(core) + trail;
   const n = normApos(s);
   for (const [re, to] of DICT.ruPatterns) {
     if (re.test(s)) return s.replace(re, to);
     if (n !== s && re.test(n)) return n.replace(re, to);
   }
   if (s.includes("; ")) return s.split("; ").map(toRu).join("; "); // bir nechta xato birga
+  if (s.includes(" · ")) return s.split(" · ").map(toRu).join(" · "); // «To'lov qabul qilish · Mijoz nomi»
   return s;
 }
 

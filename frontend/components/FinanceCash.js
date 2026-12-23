@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { today } from "@/lib/calc";
 import { exportSheets } from "@/lib/xlsx-export";
-import { useT, show } from "@/lib/i18n";
+import { tr, useT, show } from "@/lib/i18n";
 import "./finance-extra.css";
 import { Kpi, Tag, money, short, ddmm, monthLabel, monthEndDate, useLoad } from "./FinanceUi";
 
@@ -49,7 +49,7 @@ export default function FinanceCash({ notify, openForm, company }) {
     ], submitLabel: "Saqlash", onSubmit: async (v) => { await api("/finance/cash/entries", { method: "POST", body: { ...v, direction, requestId: rid() } }); res.reload(); notify("Saqlandi"); } });
   }
   function voidEntry(e) {
-    openForm({ title: "Yozuvni bekor qilish", description: `${ddmm(e.date)} · ${money(e.amount)} so‘m · ${e.counterparty || CATEGORY[e.category]}. Yozuv o‘chmaydi, «bekor qilingan» bo‘lib qoladi.`,
+    openForm({ title: "Yozuvni bekor qilish", description: `${ddmm(e.date)} · ${money(e.amount)} ${tr("so‘m")} · ${show(e.counterparty) || tr(CATEGORY[e.category])}. ${tr("Yozuv o‘chmaydi, «bekor qilingan» bo‘lib qoladi.")}`,
       fields: [{ name: "reason", label: "Sababi", req: true, wide: true }], submitLabel: "Bekor qilish",
       onSubmit: async (v) => { await api("/finance/cash/entries/" + e.id + "/void", { method: "POST", body: v }); res.reload(); notify("Bekor qilindi"); } });
   }
@@ -69,7 +69,7 @@ export default function FinanceCash({ notify, openForm, company }) {
   return <section className="sheet finance-module fl">
     <div className="fl-top"><div><h2>{t("Kassa va bank")} · {t(monthLabel(month))}</h2><p>{t("Naqd pul va bank hisobidagi har bir kirim-chiqim, kun oxiridagi qoldiq.")}</p></div>
       <div className="fl-acts"><button className="btn in" onClick={() => addEntry("in")}>{t("+ Kirim")}</button><button className="btn out" onClick={() => addEntry("out")}>{t("− Chiqim")}</button><button className="btn" onClick={addAccount}>{t("Hisob qo‘shish")}</button><button className="btn" disabled={!live.length} onClick={excel}>{t("Excel")}</button></div></div>
-    {res.error && <p className="err" role="alert">{res.error} <button className="btn sm" onClick={res.reload}>{t("Qayta urinish")}</button></p>}
+    {res.error && <p className="err" role="alert">{tr(res.error)} <button className="btn sm" onClick={res.reload}>{t("Qayta urinish")}</button></p>}
     {!d ? !res.error && <p role="status">{t("Yuklanmoqda…")}</p> : <>
       {!accounts.length ? <div className="fl-empty"><p>{t("Hali kassa yoki bank hisobi yo‘q. Avval hisob qo‘shing: masalan «Asosiy kassa» (naqd) va bankdagi hisob raqamingiz.")}</p><button className="btn primary" onClick={addAccount}>{t("Hisob qo‘shish")}</button></div> : <>
         <div className="fl-accounts" role="group" aria-label={t("Hisoblar")}>

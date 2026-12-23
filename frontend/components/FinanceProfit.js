@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { today } from "@/lib/calc";
 import { exportSheets } from "@/lib/xlsx-export";
-import { useT, show } from "@/lib/i18n";
+import { tr, useT, show } from "@/lib/i18n";
 import "./finance-extra.css";
 import { Kpi, Tag, money, short, monthLabel, shiftMonth, useLoad } from "./FinanceUi";
 
@@ -51,7 +51,7 @@ export default function FinanceProfit({ user, notify, company }) {
         {hq && <label className="fl-inline"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t("Barcha zavodlar")}</label>}
         <button className="btn" disabled={!d} onClick={excel}>Excel</button>
       </div></div>
-    {res.error && <p className="err" role="alert">{res.error} <button className="btn sm" onClick={res.reload}>{t("Qayta urinish")}</button></p>}
+    {res.error && <p className="err" role="alert">{tr(res.error)} <button className="btn sm" onClick={res.reload}>{t("Qayta urinish")}</button></p>}
     {!d || !cur ? !res.error && <p role="status">{t("Hisoblanmoqda…")}</p> : <>
       <div className="fl-kpis">
         <Kpi label={t("Tushum (QQSsiz)")} value={short(cur.revenue)} sub={cur.vat ? t("QQS") + ": " + short(cur.vat) : ""} tone="acc" />

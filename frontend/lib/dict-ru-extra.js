@@ -3,6 +3,17 @@
 // Lug'atda shu kalit allaqachon bo'lsa, o'sha tarjima ustun turadi.
 // Yangi matn qo'shganda tekshirish: node scripts/i18n-check.mjs
 export const RU_EXTRA = {
+  "Kunlik davomat va smenalar": "Ежедневная посещаемость и смены",
+  "Jami soat": "Всего часов",
+  // Mijoz hujjatlari tarixi (server yig'ib yuboradigan bo'laklar)
+  "{n} ta prixod накладнаямиз Приходсиз": "наших накладных «Приход» без записи прихода: {n}",
+  "Boshlang'ich qarz": "Начальный долг",
+  "Boshlang'ich avans": "Начальный аванс",
+  "eski jo'natma": "старая отгрузка",
+  "narx kiritilmagan": "цена не указана",
+  "bank": "банк",
+  "naqd": "наличные",
+  "karta": "карта",
   // Prixod tovar (boshqa zavoddan olib, mijozga jo'natilgan)
   "Prixod": "Приход",
   "Prixod tovar (boshqa zavoddan olingan)": "Товар-приход (куплен у другого завода)",

@@ -1,9 +1,9 @@
 // Tarjima va alifbo tekshiruvi:  node scripts/i18n-check.mjs
 //  1) lotin ↔ kirill o'girish va qidiruv to'g'ri ishlashini tekshiradi
-//  2) t("...") / tt("...") / tr("...") bilan ishlatilgan har bir matnning ruschasi borligini tekshiradi
-import { readFileSync, readdirSync } from "node:fs";
+//  2) ekran, ro'yxat va server matnlarining ruschasi borligini tekshiradi (i18n-scan.mjs)
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { loadDict, scan } from "./i18n-scan.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { toCyr, toLat, matches } = await import(pathToFileURL(join(root, "lib/script.js")).href);
@@ -36,30 +36,13 @@ for (const [hay, q] of [
 eq("matches(Beton, Metall)", matches("Beton", "Metall"), false);
 
 // 2) ruscha tarjima qamrovi
-const norm = (s) => s.replace(/[ʻʼ‘’`´]/g, "'");
-const read = (p) => readFileSync(join(root, p), "utf8");
-const dictText = read("lib/dict.js");
-const ruText = dictText.slice(dictText.indexOf("  ru: {"), dictText.indexOf("  ruPatterns:")) + read("lib/hr-dict.js") + read("lib/dict-ru-extra.js");
-const ruKeys = new Set();
-for (const m of ruText.matchAll(/"((?:[^"\\]|\\.)*)"\s*:/g)) ruKeys.add(norm(JSON.parse(`"${m[1]}"`)));
-for (const m of ruText.matchAll(/^\s*([A-Za-z]\w*)\s*:/gm)) ruKeys.add(m[1]);
-const patterns = [...dictText.slice(dictText.indexOf("  ruPatterns:")).matchAll(/\[\/(.+?)\/,\s*"/g)].map((m) => new RegExp(m[1]));
-
-const missing = new Map();
-for (const dir of ["components", "lib", "app"]) {
-  for (const f of readdirSync(join(root, dir)).filter((f) => f.endsWith(".js"))) {
-    for (const m of read(`${dir}/${f}`).matchAll(/\b(?:t|tt|tr)\(\s*(["'])((?:(?!\1)[^\\]|\\.)*)\1/g)) {
-      const key = m[2].replace(/\\'/g, "'").replace(/\\"/g, '"');
-      if (!/[A-Za-z]{2}/.test(key) || /^[^a-z]*[А-Яа-яЁё]/.test(key)) continue; // ruscha / kodli satrlar
-      if (ruKeys.has(norm(key)) || patterns.some((p) => p.test(key) || p.test(norm(key)))) continue;
-      if (!missing.has(key)) missing.set(key, `${dir}/${f}`);
-    }
-  }
-}
-for (const [k, f] of missing) console.log(`! ruschasi yo'q (${f}): ${k}`);
+const { items } = scan();
+const { ruOf } = await loadDict();
+const missing = items.filter((e) => ruOf(e.key) === undefined);
+for (const e of missing) console.log(`! ruschasi yo'q (${e.files[0]}): ${e.key}`);
 
 if (failed) {
   console.log(`\n${failed} ta o'girish/qidiruv xatosi`);
   process.exit(1);
 }
-console.log(`\nO'girish va qidiruv: OK. Ruschasi yo'q matnlar: ${missing.size} ta${missing.size ? " (lib/dict-ru-extra.js ga qo'shing)" : ""}.`);
+console.log(`\nO'girish va qidiruv: OK. Ruschasi yo'q matnlar: ${missing.length} ta${missing.length ? " (npm run i18n:export)" : ""}.`);

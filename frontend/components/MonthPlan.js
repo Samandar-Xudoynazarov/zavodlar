@@ -472,7 +472,7 @@ export default function MonthPlan({ data, notify }) {
         </div>
       </div>
 
-      {err && <p className="err">{err}</p>}
+      {err && <p className="err">{tr(err)}</p>}
 
       {saved === undefined ? (
         <div className="empty">{t("Yuklanmoqda…")}</div>

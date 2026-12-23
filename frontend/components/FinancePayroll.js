@@ -1,5 +1,5 @@
 "use client";
-import { show } from "@/lib/i18n";
+import { tr, show } from "@/lib/i18n";
 import { matches } from "@/lib/script";
 import { useEffect, useState } from "react";
 import { compareTimesheetEmployees } from "@/lib/attendance";
@@ -164,27 +164,27 @@ export default function FinancePayroll({ notify, openForm, onManage, data, canPa
   return (
     <section className="sheet finance-module fl pay-register">
       <div className="fl-top">
-        <div><h2>Oylik · {monthLabel(month)}</h2><p>{doc ? status[doc.status] + " · " + doc.normHours + " soat norma · xodimlar tabel raqami bo‘yicha" : "Hisob oyini tanlang"}</p></div>
+        <div><h2>{tr("Oylik")} · {monthLabel(month)}</h2><p>{doc ? status[doc.status] + " · " + doc.normHours + tr(" soat norma · xodimlar tabel raqami bo‘yicha") : tr("Hisob oyini tanlang")}</p></div>
         <div className="fl-acts">
           {doc && <Tag tone={doc.status === "draft" ? "sig" : "acc"}>{status[doc.status]}</Tag>}
-          <label className="fl-form" style={{ gap: 2 }}><span className="fl-note">Hisob oyi</span><input type="month" value={month} onChange={(e) => { if (e.target.value) { setMonth(e.target.value); setSelected(""); } }} /></label>
-          <button className="btn" disabled={busy || !visible.length} onClick={excel}>Excel yuklash</button>
+          <label className="fl-form" style={{ gap: 2 }}><span className="fl-note">{tr("Hisob oyi")}</span><input type="month" value={month} onChange={(e) => { if (e.target.value) { setMonth(e.target.value); setSelected(""); } }} /></label>
+          <button className="btn" disabled={busy || !visible.length} onClick={excel}>{tr("Excel yuklash")}</button>
         </div>
       </div>
-      {error && <p role="alert" className="err">{error} <button className="btn" onClick={() => setRefresh((n) => n + 1)}>Yangilash</button></p>}
-      {loading ? <p role="status">Oylik ma’lumotlari yuklanmoqda…</p> : doc ? <>
+      {error && <p role="alert" className="err">{tr(error)} <button className="btn" onClick={() => setRefresh((n) => n + 1)}>{tr("Yangilash")}</button></p>}
+      {loading ? <p role="status">{tr("Oylik ma’lumotlari yuklanmoqda…")}</p> : doc ? <>
         <div className="fl-kpis">
-          <Kpi label="Hisoblandi" value={short(gross)} sub={rows.length + " xodim"} />
-          <Kpi label={"Ushlangan JShDS " + doc.taxRate + "%"} value={short(tax)} sub="xodimdan" />
-          <Kpi label={"Ijtimoiy soliq " + socialRate + "%"} value={short(social)} sub={<>zavod to‘laydi · {doc.status !== "closed" && <button className="linkbtn" onClick={socialTax}>foizni o‘zgartirish</button>}</>} />
-          <Kpi tone="sig" label="To‘lanmagan" value={short(due)} sub={rows.filter((r) => r.balance > 0).length + " xodim · to‘langan " + percent + "%"} />
+          <Kpi label={tr("Hisoblandi")} value={short(gross)} sub={rows.length + tr(" xodim")} />
+          <Kpi label={tr("Ushlangan JShDS ") + doc.taxRate + "%"} value={short(tax)} sub={tr("xodimdan")} />
+          <Kpi label={tr("Ijtimoiy soliq ") + socialRate + "%"} value={short(social)} sub={<>{tr("zavod to‘laydi")} · {doc.status !== "closed" && <button className="linkbtn" onClick={socialTax}>{tr("foizni o‘zgartirish")}</button>}</>} />
+          <Kpi tone="sig" label={tr("To‘lanmagan")} value={short(due)} sub={rows.filter((r) => r.balance > 0).length + tr(" xodim · to‘langan ") + percent + "%"} />
         </div>
-        {credit > 0 && <p className="fl-note">Ortiqcha to‘langan: {money(credit)} so‘m (keyingi oyga o‘tadi).</p>}
+        {credit > 0 && <p className="fl-note">{tr("Ortiqcha to‘langan")}: {money(credit)} {tr("so‘m (keyingi oyga o‘tadi).")}</p>}
         <div className="fl-acts">
-          <input className="fl-search" style={{ flex: "1 1 220px", margin: 0 }} type="search" aria-label="Xodim qidirish" placeholder="Xodim yoki tabel raqami" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <button className="btn" aria-pressed={!onlyDue} onClick={() => setOnlyDue(false)}>Barchasi</button>
-          <button className="btn" aria-pressed={onlyDue} onClick={() => setOnlyDue(true)}>Qoldig‘i borlar</button>
-          <select aria-label="Bo‘lim" value={department} onChange={(e) => setDepartment(e.target.value)}><option value="">Barcha bo‘limlar</option>{departments.map((d) => <option key={d}>{d}</option>)}</select>
+          <input className="fl-search" style={{ flex: "1 1 220px", margin: 0 }} type="search" aria-label={tr("Xodim qidirish")} placeholder={tr("Xodim yoki tabel raqami")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button className="btn" aria-pressed={!onlyDue} onClick={() => setOnlyDue(false)}>{tr("Barchasi")}</button>
+          <button className="btn" aria-pressed={onlyDue} onClick={() => setOnlyDue(true)}>{tr("Qoldig‘i borlar")}</button>
+          <select aria-label={tr("Bo‘lim")} value={department} onChange={(e) => setDepartment(e.target.value)}><option value="">{tr("Barcha bo‘limlar")}</option>{departments.map((d) => <option key={d}>{d}</option>)}</select>
         </div>
         <div className="fl-people">
           {visible.map((row) => {
@@ -192,28 +192,28 @@ export default function FinancePayroll({ notify, openForm, onManage, data, canPa
             return <div key={row.employeeId} style={{ display: "grid", gap: 6 }}>
               <button className="fl-person" aria-expanded={open} onClick={() => setSelected(open ? "" : row.employeeId)}>
                 <span className="no">{row.code || "—"}</span>
-                <div><b>{show(row.name)}</b><small>{[row.position, row.department].filter(Boolean).join(" · ")} · {fmtN(row.hours, 2)} soat{row.missingRates?.length ? " · Maosh belgilanmagan" : ""}</small></div>
-                <div className="bar"><div className="fl-pipe"><i className="fl-c1" style={{ width: (owed > 0 ? Math.min(100, (row.paid / owed) * 100) : 100) + "%" }} /></div><small>{money(row.paid)} / {money(owed)} to‘landi</small></div>
-                <span className="fl-money" style={{ fontWeight: 700, color: row.balance > 0 ? "var(--signal)" : row.balance < 0 ? "var(--accent)" : "var(--ok)" }}>{row.balance > 0 ? money(row.balance) : row.balance < 0 ? "Ortiqcha " + money(-row.balance) : "To‘langan"}</span>
+                <div><b>{show(row.name)}</b><small>{[row.position, row.department].filter(Boolean).join(" · ")} · {fmtN(row.hours, 2)} {tr("soat")}{row.missingRates?.length ? tr(" · Maosh belgilanmagan") : ""}</small></div>
+                <div className="bar"><div className="fl-pipe"><i className="fl-c1" style={{ width: (owed > 0 ? Math.min(100, (row.paid / owed) * 100) : 100) + "%" }} /></div><small>{money(row.paid)} / {money(owed)} {tr("to‘landi")}</small></div>
+                <span className="fl-money" style={{ fontWeight: 700, color: row.balance > 0 ? "var(--signal)" : row.balance < 0 ? "var(--accent)" : "var(--ok)" }}>{row.balance > 0 ? money(row.balance) : row.balance < 0 ? tr("Ortiqcha ") + money(-row.balance) : tr("To‘langan")}</span>
               </button>
               {open && <article className="fl-card">
-                <div className="fl-dh"><div><h3>{show(row.name)}</h3><small>To‘lov tarixi · {month}</small></div>
-                  {canPay && <button className="btn primary" disabled={doc.status === "closed"} onClick={() => payment(row)}>+ To‘lov kiritish</button>}</div>
-                <div className="fl-breakdown">{facts.map(([k, l, d = 2]) => <div className="fl-fact" key={k}><span>{l}</span><b>{fmtN(row[k], d)}</b></div>)}</div>
+                <div className="fl-dh"><div><h3>{show(row.name)}</h3><small>{tr("To‘lov tarixi")} · {month}</small></div>
+                  {canPay && <button className="btn primary" disabled={doc.status === "closed"} onClick={() => payment(row)}>{tr("+ To‘lov kiritish")}</button>}</div>
+                <div className="fl-breakdown">{facts.map(([k, l, d = 2]) => <div className="fl-fact" key={k}><span>{tr(l)}</span><b>{fmtN(row[k], d)}</b></div>)}</div>
                 {history.length ? <ul className="fl-tl">{history.map((p) => <li key={p.id} className={p.voidedAt ? "void" : ""}><time>{p.date}</time><span className="fl-dot receipt" aria-hidden="true">₮</span>
-                  <div><b style={{ fontWeight: 600 }}>{p.kind === "advance" ? "Avans" : "Oylik to‘lovi"} · {p.method === "cash" ? "Naqd" : "Kartaga"}{p.voidedAt ? " · Bekor qilingan" : ""}</b>{p.note && <small>{show(p.note)}</small>}</div>
-                  <span className="fl-money fl-plus">{money(p.amount)}</span></li>)}</ul> : <p className="fl-note">Bu oy uchun to‘lov kiritilmagan.</p>}
+                  <div><b style={{ fontWeight: 600 }}>{p.kind === "advance" ? tr("Avans") : tr("Oylik to‘lovi")} · {p.method === "cash" ? tr("Naqd") : tr("Kartaga")}{p.voidedAt ? tr(" · Bekor qilingan") : ""}</b>{p.note && <small>{show(p.note)}</small>}</div>
+                  <span className="fl-money fl-plus">{money(p.amount)}</span></li>)}</ul> : <p className="fl-note">{tr("Bu oy uchun to‘lov kiritilmagan.")}</p>}
               </article>}
             </div>;
           })}
         </div>
-        {!visible.length && <p className="fl-empty">Tanlangan filtr bo‘yicha xodim yo‘q.</p>}
-        <p className="fl-note">Jami: hisoblandi {money(totals.gross)} · JShDS {money(totals.tax)} · sof {money(totals.net)} · to‘landi {money(totals.paid)} · qoldiq {money(totals.balance)} · ijtimoiy soliq {money(totals.social)}.</p>
-      </> : !error && <p className="fl-empty">Bu oy uchun hisob hali ochilmagan.</p>}
+        {!visible.length && <p className="fl-empty">{tr("Tanlangan filtr bo‘yicha xodim yo‘q.")}</p>}
+        <p className="fl-note">{tr("Jami: hisoblandi")} {money(totals.gross)} · {tr("JShDS")} {money(totals.tax)} · {tr("sof")} {money(totals.net)} · {tr("to‘landi")} {money(totals.paid)} · {tr("qoldiq")} {money(totals.balance)} · {tr("ijtimoiy soliq")} {money(totals.social)}.</p>
+      </> : !error && <p className="fl-empty">{tr("Bu oy uchun hisob hali ochilmagan.")}</p>}
       <div className="fl-acts">
-        <button className="btn" onClick={onManage}>Hisoblash va oy boshqaruvi</button>
-        <select aria-label="Saqlangan oylar" value={months.some((m) => m.month === month) ? month : ""} onChange={(e) => e.target.value && setMonth(e.target.value)}>
-          <option value="">Saqlangan oylar</option>
+        <button className="btn" onClick={onManage}>{tr("Hisoblash va oy boshqaruvi")}</button>
+        <select aria-label={tr("Saqlangan oylar")} value={months.some((m) => m.month === month) ? month : ""} onChange={(e) => e.target.value && setMonth(e.target.value)}>
+          <option value="">{tr("Saqlangan oylar")}</option>
           {months.map((m) => <option key={m.month} value={m.month}>{m.month} · {status[m.status]}</option>)}
         </select>
       </div>

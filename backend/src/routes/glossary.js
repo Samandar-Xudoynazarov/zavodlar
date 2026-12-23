@@ -1,7 +1,7 @@
 // Lug'at: nomlar va tayyor iboralarning o'zbekcha / ruscha shakli. /api/glossary ostida.
 // Ko'rish — hamma rollar (ekranda tarjima uchun); qo'shish, tahrirlash, o'chirish — admin, rahbar, pto.
 import { Router } from 'express';
-import { one, rows } from '../db.js';
+import { one, rows, tx } from '../db.js';
 import { isId, ValidationError } from '../valid.js';
 import { audit } from '../audit.js';
 
@@ -37,6 +37,7 @@ r.get('/candidates', writeOnly, async (req, res) => {
        UNION ALL SELECT name, 'supplier' FROM suppliers WHERE factory_id=$1 AND NOT archived
        UNION ALL SELECT customer, 'customer' FROM orders WHERE factory_id=$1
        UNION ALL SELECT name, 'department' FROM hr_departments WHERE factory_id=$1
+       UNION ALL SELECT position, 'position' FROM hr_employees WHERE factory_id=$1
      ) x WHERE btrim(coalesce(text, '')) <> '' ORDER BY lower(btrim(text)), source LIMIT 3000`,
     [req.factoryId]
   );
@@ -48,6 +49,42 @@ r.post('/', writeOnly, async (req, res) => {
   const row = await one(`INSERT INTO glossary(factory_id,uz,ru,kind,created_by) VALUES($1,$2,$3,$4,$5) RETURNING ${cols}`, [req.factoryId, v.uz, v.ru, v.kind, who(req.user)]);
   await audit(req, { action: 'create', entity: 'glossary', entityId: row.id, label: `${v.uz} / ${v.ru}`, after: v });
   res.status(201).json(row);
+});
+
+// Excel'dan qaytgan tarjimalar. id bo'lsa — shu yozuv yangilanadi (bo'sh katak eskisini o'chirmaydi), bo'lmasa — qo'shiladi.
+// Xato qatorlar o'tkazib yuboriladi va raqami bilan qaytariladi, qolganlari saqlanadi.
+export const IMPORT_MAX = 3500;
+r.post('/import', writeOnly, async (req, res) => {
+  const items = req.body?.items;
+  if (!Array.isArray(items) || !items.length || items.length > IMPORT_MAX) throw new ValidationError(`Faylda 1–${IMPORT_MAX} ta qator bo‘lsin`);
+  const key = (s) => norm(s).toLowerCase();
+  const out = await tx(async (c) => {
+    const old = await rows(`SELECT ${cols} FROM glossary WHERE factory_id=$1 FOR UPDATE`, [req.factoryId], c);
+    const byId = new Map(old.map((e) => [e.id, e])), byUz = new Map(old.map((e) => [key(e.uz), e])), byRu = new Map(old.map((e) => [key(e.ru), e]));
+    const r = { created: 0, updated: 0, same: 0, errors: [] };
+    for (const it of items) {
+      const row = Number(it?.row) || 0;
+      try {
+        const prev = it?.id ? byId.get(String(it.id)) : byUz.get(key(it?.uz)) || byRu.get(key(it?.ru));
+        if (it?.id && !prev) throw new ValidationError('Yozuv topilmadi');
+        const v = cleanEntry({ uz: norm(it?.uz) || prev?.uz, ru: norm(it?.ru) || prev?.ru, kind: prev?.kind || it?.kind });
+        if (prev && prev.uz === v.uz && prev.ru === v.ru) { r.same++; continue; }
+        const clash = [byUz.get(key(v.uz)), byRu.get(key(v.ru))].find((e) => e && e.id !== prev?.id);
+        if (clash) throw new ValidationError('Bu nom lug‘atda boshqa yozuvda bor');
+        const saved = prev
+          ? await one(`UPDATE glossary SET uz=$3,ru=$4,updated_by=$5,updated_at=now() WHERE factory_id=$1 AND id=$2 RETURNING ${cols}`, [req.factoryId, prev.id, v.uz, v.ru, who(req.user)], c)
+          : await one(`INSERT INTO glossary(factory_id,uz,ru,kind,created_by) VALUES($1,$2,$3,$4,$5) RETURNING ${cols}`, [req.factoryId, v.uz, v.ru, v.kind, who(req.user)], c);
+        if (prev) { byUz.delete(key(prev.uz)); byRu.delete(key(prev.ru)); r.updated++; } else r.created++;
+        byId.set(saved.id, saved); byUz.set(key(saved.uz), saved); byRu.set(key(saved.ru), saved);
+      } catch (e) {
+        if (!(e instanceof ValidationError)) throw e;
+        r.errors.push({ row, error: e.message });
+      }
+    }
+    return r;
+  });
+  if (out.created || out.updated) await audit(req, { action: 'import', entity: 'glossary', label: `Excel: ${out.created} ta yangi, ${out.updated} ta yangilandi`, after: { created: out.created, updated: out.updated } });
+  res.json(out);
 });
 
 r.put('/:id', writeOnly, async (req, res) => {

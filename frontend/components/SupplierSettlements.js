@@ -1,7 +1,7 @@
 "use client";
 // Ta'minotchilar: mijozlar bo'limi kabi. Chapda ro'yxat, o'ngda ta'minotchi kartasi:
 // umumiy qoldiq, shartnomalar (har biri bo'yicha qarz), hujjatlar tarixi, fakturalar, to'lovlar, materiallar, akt sverka.
-import { show, useT } from "@/lib/i18n";
+import { tr, show, useT } from "@/lib/i18n";
 import { matches } from "@/lib/script";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -240,12 +240,12 @@ export default function SupplierSettlements({ company, notify, openForm, factory
           <div className="fl-list" role="listbox" aria-label={t("Ta’minotchilar")}>{visible.map((x) => {
             const bal = Math.round((x.debt - x.advance) * 100) / 100;
             return <button key={x.id} role="option" className="fl-row" aria-selected={current === x.id} onClick={() => select(x.id)}>
-              <div><b>{show(x.name)}</b>{x.archived && <small> · {t("Arxiv")}</small>}<br /><small>{x.contracts} {t("shartnoma")}{x.inn ? " · STIR " + x.inn : ""}</small></div>
+              <div><b>{show(x.name)}</b>{x.archived && <small> · {t("Arxiv")}</small>}<br /><small>{x.contracts} {t("shartnoma")}{x.inn ? tr(" · STIR ") + x.inn : ""}</small></div>
               <div className="r"><span className="fl-money" style={{ fontWeight: 700, color: bal > 0 ? "var(--signal)" : bal < 0 ? "var(--accent)" : "var(--ok)" }}>{bal ? short(Math.abs(bal)) : "0"}</span><Tag tone={STATUS[x.status][0]}>{t(STATUS[x.status][1])}</Tag></div></button>;
           })}
             {!visible.length && <p className="fl-empty">{t(query || filter !== "all" ? "Ta’minotchi topilmadi." : "Ta’minotchi qo‘shing yoki shartnoma yuklang.")}</p>}</div></div>
         {!current ? <p className="fl-empty">{t("Ta’minotchi yo‘q. Shartnoma yuklang yoki ta’minotchi qo‘shing.")}</p> : !data ? <p className="loading" role="status">{t("Yuklanmoqda…")}</p> : <article className="fl-detail">
-          <div className="fl-dh"><div><h3>{show(data.supplier.name)}</h3><small>{data.supplier.inn ? "STIR " + data.supplier.inn : t("STIR kiritilmagan")} · {contracts.length} {t("shartnoma")}</small></div>
+          <div className="fl-dh"><div><h3>{show(data.supplier.name)}</h3><small>{data.supplier.inn ? tr("STIR ") + data.supplier.inn : t("STIR kiritilmagan")} · {contracts.length} {t("shartnoma")}</small></div>
             <div className="fl-acts"><button className="btn sm" onClick={profile}>{t("Tahrirlash")}</button><button className="btn sm" onClick={mergeInto} title={t("Bir ta’minotchi ikki xil yozilgan bo‘lsa — bitta qilish")}>{t("Birlashtirish")}</button>
               <button className="btn sm" onClick={() => setReview("supplier")}>+ {t("Shartnoma")}</button><button className="btn sm primary" onClick={() => payment(contract && contract !== "none" ? contract : "")}>+ {t("To‘lov")}</button></div></div>
           <div className="fl-facts">
@@ -266,7 +266,7 @@ export default function SupplierSettlements({ company, notify, openForm, factory
             <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{t(l)}</button>)}</div>
           {view === "hist" ? (shown.length ? <ul className="fl-tl">{shown.slice().sort((a, b) => b.date.localeCompare(a.date)).map((r) => {
             const c = contractOf(r.contractId);
-            return <li key={r.id}><time>{ddmm(r.date)}</time><span className={"fl-dot " + DOT[r.kind][0]} aria-hidden="true">{DOT[r.kind][1]}</span>
+            return <li key={r.id}><time>{ddmm(r.date)}</time><span className={"fl-dot " + DOT[r.kind][0]} aria-hidden="true">{tr(DOT[r.kind][1])}</span>
               <div><b style={{ fontWeight: 600 }}>{rowName(r, t)}</b>
                 <small>{c ? t("Shartnoma") + " № " + c.number : r.kind.startsWith("opening") ? t("Umumiy") : t("Shartnomasiz")}
                   {isDebt(r) ? (r.remaining > 0 ? " · " + t("Qoldiq") + " " + money(r.remaining) : " · " + t("To‘langan")) : r.remaining > 0 ? " · " + t("Bog‘lanmagan") + " " + money(r.remaining) : ""}

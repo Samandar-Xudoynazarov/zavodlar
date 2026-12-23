@@ -238,7 +238,7 @@ function OrderCard({ o, td, byId, summa, canEdit, onEdit, onDelete, onStatus, on
         {shown.map((it) => {
           const ip = pct(it.shipped, it.qty);
           return (
-            <div role="button" tabIndex={0} onClick={()=>onProduct(it)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onProduct(it);}}} aria-label={`${byId.get(it.productId)?.code || "Mahsulot"}: jo‘natish tarixi`} key={it.productId} className={`ord-chip${it.left === 0 ? " done" : ""}`} title={it.shippedBefore ? tr("Tizimdan oldin jo'natilgan: {n}", { n: fmt(it.shippedBefore) }) : undefined}>
+            <div role="button" tabIndex={0} onClick={()=>onProduct(it)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onProduct(it);}}} aria-label={(byId.get(it.productId)?.code || tr("Mahsulot"))+": "+tr("jo‘natish tarixi")} key={it.productId} className={`ord-chip${it.left === 0 ? " done" : ""}`} title={it.shippedBefore ? tr("Tizimdan oldin jo'natilgan: {n}", { n: fmt(it.shippedBefore) }) : undefined}>
               <div className="ord-chip-top">
                 <span className="code">{byId.get(it.productId)?.code || tr("— o'chirilgan —")}</span>
                 <span className="num">
