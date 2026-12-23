@@ -1,16 +1,25 @@
 /* Kadrlar bo'limi — kartochkali ko'rinish (2026-11). Ranglar ilovaning umumiy o'zgaruvchilaridan. */
 
-/* ---------- guruhlangan menyu ---------- */
-.hrx-nav{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}
-.hrx-nav>.hrx-group{flex:1 1 auto}
-.hrx-group{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;box-shadow:var(--shadow)}
-.hrx-group>span{display:block;font-size:12px;font-weight:600;color:var(--ink-3);margin:2px 0 6px 4px}
-.hrx-group>div{display:flex;flex-wrap:wrap;gap:4px}
-.hrx-group button{font:inherit;font-size:14px;border:0;background:transparent;color:var(--ink-2);padding:7px 11px;border-radius:8px;cursor:pointer;min-height:36px}
-.hrx-group button:hover{background:var(--paper)}
+/* ---------- bo'lim menyusi: ikki ixcham qator, telefonda yonga suriladi ---------- */
+.sheet.hr-module{gap:14px}
+@media screen and (min-width:641px){.sheet.hr-module{padding-top:16px}}
+.sheet.hr-module>.hr-toolbar,.sheet.hr-module>.hr-heading,.sheet.hr-module>.hr-card{margin:0}
+.hrx-navbar{display:flex;align-items:flex-start;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line);min-width:0}
+.hrx-nav{display:flex;flex-wrap:wrap;gap:2px 22px;flex:1;min-width:0;margin-left:-10px}
+.hrx-group{display:flex;flex-wrap:wrap;gap:2px}
+.hrx-group button{font:inherit;font-size:14px;border:0;background:transparent;color:var(--ink-2);padding:5px 10px;border-radius:8px;cursor:pointer;min-height:34px;white-space:nowrap}
+.hrx-group button:hover{background:var(--paper);color:var(--ink)}
 .hrx-group button[aria-current=page]{background:var(--accent-soft);color:var(--accent);font-weight:700}
-.hrx-group button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.hrx-navfoot{display:flex;justify-content:flex-end;margin:-8px 0 14px}
+.hrx-group button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.hrx-navtools{display:flex;gap:6px;flex:none}
+.hrx-navtools .btn{min-width:36px;height:36px;min-height:0;padding:0 10px;justify-content:center;color:var(--ink-2);font-weight:500;text-decoration:none}
+@media(max-width:1500px){.hrx-navtools .btn{padding:0}.hrx-navtools .btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media(max-width:700px){
+  .hrx-nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:14px;margin-left:0}
+  .hrx-nav::-webkit-scrollbar{display:none}
+  .hrx-group{flex-wrap:nowrap;flex:none}.hrx-group button{min-height:40px}
+  .hrx-navtools .btn{width:40px;height:40px}
+}
 
 /* ---------- umumiy kartochkalar ---------- */
 .hrx-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow);min-width:0}
@@ -206,23 +215,115 @@ button.hrx-kpi:hover{border-color:var(--accent)}
 .hrx-mbars span{font-size:11px;color:var(--ink-3)}
 /* Oylik tabel: bo'limlar kartochkada, har xodim bir qator katakchalar (2026-12 dizayn) */
 .hmg-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;min-width:0}
-.hmg-card{min-width:0;max-width:100%;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.hmg-card{min-width:0;max-width:100%;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 14px 8px}
 .hmg-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
 .hmg-head h3{margin:0;font-size:18px;font-weight:700;color:var(--ink)}
 .hmg-head span{font-size:14px;color:var(--ink-2)}
 .hmg-head b{color:var(--ink)}
 .hmg-scroll{overflow-x:auto}
-.hmg-row{display:grid;grid-template-columns:minmax(140px,180px) max-content 56px;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--line-2);min-width:max-content}
+.hmg-row{display:grid;grid-template-columns:minmax(0,1fr) max-content 52px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line-2);min-width:925px}
 .hmg-row.hmg-days{border-top:0;padding:0 0 2px}
 .hmg-nm{min-width:0;position:sticky;left:0;background:var(--panel);z-index:1}
 .hmg-nm b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hmg-nm small{display:block;font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hmg-cells{display:flex;gap:2px}
-.hmg-cells .hrx-cell{flex:none;box-sizing:border-box;width:23px;height:26px;margin:0;border-radius:5px;font-size:11px}
+.hmg-cells{display:flex;gap:1px}
+.hmg-cells .hrx-cell{flex:none;box-sizing:border-box;width:22px;height:26px;margin:0;border-radius:4px;font-size:11px}
 .hmg-cells .hrx-cell.none{border:1.5px dashed var(--control-line,var(--line));color:var(--ink-3)}
 .hmg-cells .hrx-cell.off,.hmg-cells .hrx-cell.wk.none{background:var(--line-2);border:0;color:var(--ink-3)}
-.hmg-dn{flex:none;width:23px;text-align:center;font-size:10px;color:var(--ink-3)}
+.hmg-dn{flex:none;width:22px;text-align:center;font-size:11px;line-height:1.3;color:var(--ink-3)}
+.hmg-dn b{display:block;font-size:12px;color:var(--ink-2)}.hmg-dn.wk b{color:inherit}
 .hmg-dn.wk{color:var(--bad)}
 .hmg-tot{text-align:right;font-variant-numeric:tabular-nums;line-height:1.2}
 .hmg-tot b{display:block;font-size:15px}
 .hmg-tot small{font-size:12px;color:var(--ink-3)}
+
+/* ---------- tabel sahifasi (2026-12) ---------- */
+/* Holat ranglari oylik jadval katakchalari bilan bir xil */
+.hrt-status.work{--c:var(--accent)}.hrt-status.leave{--c:var(--s3)}.hrt-status.sick{--c:var(--s4)}.hrt-status.absent{--c:var(--s2)}.hrt-status.trip{--c:#7c5cd6}.hrt-status.off{--c:var(--control-line)}
+.hrt-bar label{font-size:13px}
+.hrt-month{display:flex}
+.hrt-month .btn{width:36px;padding:0;justify-content:center;box-shadow:none;border-color:var(--control-line)}
+.hrt-month .btn:first-child{border-radius:8px 0 0 8px;border-right:0}.hrt-month .btn:last-child{border-radius:0 8px 8px 0;border-left:0}
+.hrt-month input{border-radius:0;font-weight:600}
+.hrt-month :focus-visible{position:relative;z-index:1}
+.hrt-acts{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.hrt-modes{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;margin-bottom:14px}
+.hrt-modes label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2)}
+.hrt-tabs{display:flex;gap:2px;padding:3px;border-radius:8px;background:var(--muted-soft);max-width:100%;overflow-x:auto;scrollbar-width:none}
+.hrt-tabs button{font:inherit;font-size:14px;font-weight:600;border:0;background:transparent;color:var(--ink-2);padding:5px 12px;min-height:32px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.hrt-tabs button:hover{color:var(--ink)}
+.hrt-tabs button[aria-pressed=true]{background:var(--panel);color:var(--accent);box-shadow:var(--shadow)}
+.hrt-tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.hrt-tabs b{margin-left:6px;padding:1px 6px;border-radius:999px;background:var(--signal-soft);color:var(--ink);font-size:12px}
+
+/* oy kunlari tasmasi: qaysi kun to'ldirilgan, qaysi biri qolib ketgani bir qarashda */
+.hrt-strip{display:grid;grid-template-columns:repeat(var(--n),minmax(28px,1fr));gap:3px;overflow-x:auto;padding:2px;scrollbar-width:thin}
+.hrt-strip button{font:inherit;display:grid;justify-items:center;gap:1px;padding:4px 0 5px;border:1px solid transparent;border-radius:6px;background:var(--paper);color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums}
+.hrt-strip small{font-size:11px;line-height:1.2;color:var(--ink-3)}
+.hrt-strip b{font-size:14px;line-height:1.2;font-weight:600}
+.hrt-strip i{width:16px;height:4px;border-radius:4px;margin-top:2px;background:transparent}
+.hrt-strip .full i{background:var(--accent)}
+.hrt-strip .part i{background:linear-gradient(90deg,var(--accent) 50%,var(--s4) 50%)}
+.hrt-strip .miss i{background:var(--s4)}
+.hrt-strip .rest{background:transparent}.hrt-strip .rest b{color:var(--ink-3);font-weight:400}
+.hrt-strip button:hover{border-color:var(--control-line)}
+.hrt-strip button.today{border-color:var(--accent)}
+.hrt-strip button[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
+.hrt-strip button[aria-pressed=true] :is(b,small){color:var(--accent-ink);font-weight:700}
+.hrt-strip button[aria-pressed=true].full i{background:var(--accent-ink)}
+.hrt-strip button[aria-pressed=true].part i{background:linear-gradient(90deg,var(--accent-ink) 50%,var(--s4) 50%)}
+.hrt-strip button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+.hrt-dayhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:12px 0 10px;font-size:13px;color:var(--ink-2)}
+.hrt-dayhead h3{margin:0;font-size:16px}
+.hrt-dayhead b,.hrt-sum b{color:var(--ink);font-variant-numeric:tabular-nums}
+.hrt-dayhead .miss b,.hrt-face .warn{color:color-mix(in srgb,var(--s4) 60%,var(--ink))}
+.hrt-sum{font-size:13px;color:var(--ink-2);margin-left:auto}
+
+.hrt-list{overflow:clip;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.hrt-row{display:grid;grid-template-columns:minmax(150px,1fr) 446px;gap:14px;align-items:center;padding:6px 14px;border-top:1px solid var(--line-2)}
+.hrt-list.face .hrt-row{grid-template-columns:minmax(150px,1fr) minmax(104px,150px) 446px}
+.hrt-row.head{border-top:0;padding-block:8px;font-size:12px;font-weight:600;color:var(--ink-3)}
+.hrt-row.changed{background:var(--accent-soft)}
+.hrt-group{display:flex;justify-content:space-between;gap:10px;margin:0;padding:6px 14px;border-top:1px solid var(--line);background:var(--paper);font-size:13px;font-weight:700;color:var(--ink-2)}
+.hrt-group span{font-weight:400}
+.hrt-name{min-width:0}
+.hrt-name b{display:block;font-size:14px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.hrt-name small,.hrt-face small{display:block;font-size:12px;line-height:1.3;color:var(--ink-3)}
+.hrt-face{font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.hrt-fields{display:grid;grid-template-columns:150px 126px 154px;gap:8px;align-items:center}
+.hrt-fields :is(select,input){min-height:34px;padding:5px 8px;min-width:0;width:100%}
+.hrt-fields .err{grid-column:1/-1;font-size:12px}
+.hrt-hours{display:flex;align-items:center;gap:4px;color:var(--ink-3)}
+.hrt-hours input:only-child{width:72px}
+.hrt-fields .hrt-status{border-left:4px solid var(--c,var(--line));font-weight:600}
+.hrt-fields .hrt-status.none{border:1px dashed var(--control-line);color:var(--ink-3);font-weight:400;padding-left:11px}
+.hrt-fields .hrt-status.off{color:var(--ink-2);font-weight:400}
+
+.hrt-save{position:sticky;bottom:12px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding:10px 14px;border:1px solid var(--accent);border-radius:12px;background:var(--panel);box-shadow:var(--shadow-lg);font-size:14px;font-weight:600}
+.hrt-save span{margin-right:auto}
+
+.hrt-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.hrt-day{min-width:0;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.hrt-day:first-child{grid-column-start:var(--col)}
+.hrt-day.rest{background:var(--paper)}.hrt-day.out{opacity:.5}
+.hrt-day>strong{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;font-size:15px}
+.hrt-day small{font-size:12px;font-weight:400;color:var(--ink-3)}
+.hrt-day .hrt-fields{grid-template-columns:minmax(0,1fr);gap:5px}
+.hrt-day .hrt-fields :is(select,input){font-size:13px;padding-inline:6px}
+.hrt-day .hrt-fields .hrt-status.none{font-size:12px;padding-inline:4px 0}
+.hr-signed-timesheet .acts{justify-content:flex-start;gap:8px;margin-top:12px}
+.hrt-day .hrt-hours input:only-child{width:100%}
+
+@media(max-width:1180px){.hrt-list .hrt-row,.hrt-list.face .hrt-row{grid-template-columns:minmax(0,1fr) auto}.hrt-row.head{display:none!important}.hrt-list section:first-of-type .hrt-group{border-top:0}.hrt-row .hrt-fields{grid-column:1/-1;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.2fr)}.hrt-face{text-align:right}.hrt-row{gap:6px 12px;padding-block:10px}
+  .hrt-cal{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.hrt-day:first-child{grid-column-start:auto}}
+@media(max-width:700px){
+  .hrt-acts{margin-left:0}.hrt-sum{margin-left:0}
+  .hr-module .hrt-bar select{width:auto}
+  .hrt-strip{grid-template-columns:repeat(var(--n),38px)}
+  .hrt-row{padding-inline:10px}.hrt-group{padding-inline:10px}
+  .hrt-fields :is(select,input){min-height:42px;font-size:16px}
+  .hrt-cal{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hrt-save span{flex:1 0 100%}.hrt-save .btn{flex:1;justify-content:center}
+  .hrt-save{bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+}

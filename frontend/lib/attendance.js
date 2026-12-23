@@ -21,6 +21,8 @@ export function updateAttendance(value,key,input){
   const index=key==='secondHours'?1:0;entries[index]={...entries[index],hours:input===''?0:Number(input)};
   if(v.shiftCount===2){v.shifts=entries;v.hours=round(entries.reduce((sum,s)=>sum+(Number(s.hours)||0),0));}else v.hours=entries[0].hours;return v;
  }
+ // smenalar soni va vaqti bitta tanlovda: '1-day', '2-night'
+ if(key==='pattern'){const [count,shift]=String(input).split('-');if((v.shiftCount===2?2:1)!==+count)v=updateAttendance(v,'shiftCount',count);return updateAttendance(v,'shift',shift);}
  if(key==='hours')return updateAttendance(v,'firstHours',input);
  return {...v,[key]:input};
 }

@@ -55,7 +55,7 @@ export default function HrMonthGrid({ employees, doc, month, onPick }) {
           <div className="hmg-scroll" role="region" aria-label={t('Oylik tabel')} tabIndex={0}>
             <div className="hmg-row hmg-days" aria-hidden="true">
               <span className="hmg-nm" />
-              <span className="hmg-cells">{days.map(d => <span key={d} className={`hmg-dn${rest(d) ? ' wk' : ''}`}>{t(WEEK[new Date(dateOf(month, d) + 'T00:00:00Z').getUTCDay()])}</span>)}</span>
+              <span className="hmg-cells">{days.map(d => <span key={d} className={`hmg-dn${rest(d) ? ' wk' : ''}`}>{t(WEEK[new Date(dateOf(month, d) + 'T00:00:00Z').getUTCDay()])}<b>{d}</b></span>)}</span>
               <span className="hmg-tot" />
             </div>
             {g.list.map(({ e, cells, worked, hours }) => <div key={e.id} className="hmg-row">

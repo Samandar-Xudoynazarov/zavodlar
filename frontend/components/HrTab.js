@@ -24,6 +24,7 @@ import HrEmployeeProfile from './HrEmployeeProfile';
 import HrDocuments from './HrDocuments';
 import HrSignedTimesheet from './HrSignedTimesheet';
 import HrFaceDay from './HrFaceDay';
+import HrDaySheet from './HrDaySheet';
 import { exportTimesheet } from '@/lib/hr-timesheet';
 
 const PAY=['admin','rahbar','buxgalter'];
@@ -41,7 +42,7 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
   const editAttendance=manage||user?.role==='usta';
   const [view,setView]=useState(initialView||(user?.role==='usta'?'time':'employees'));
   const [entryShiftCount,setEntryShiftCount]=useState(1);
-  const [timeMode,setTimeMode]=useState('list'),[listDay,setListDay]=useState(1),[listEdits,setListEdits]=useState({});
+  const [timeMode,setTimeMode]=useState('list'),[listDay,setListDay]=useState(()=>+today().slice(8)),[face,setFace]=useState(null),[listEdits,setListEdits]=useState({});
   const [month,setMonth]=useState(()=>today().slice(0,7));
   const [employees,setEmployees]=useState([]),[months,setMonths]=useState([]),[doc,setDoc]=useState(null);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -76,8 +77,16 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
   },[selected,month,pay,view,notify]);
   useEffect(()=>{const d=ratesDialog.current;if(ratesOpen&&d&&!d.open)d.showModal();},[ratesOpen,selected,employees]);
   useEffect(()=>{if(view!=='employees'||profileId)setRatesOpen(false);},[view,profileId]);
+  // Kunlik ro'yxatdagi sana bo'yicha Face ID yozuvlari (terminal ulanmagan zavodda enabled=false)
+  const listDate=`${month}-${String(Math.min(listDay,endOf(month))).padStart(2,'0')}`,faceDate=listDate>today()?today():listDate;
+  useEffect(()=>{if(view!=='time')return;let live=true;api(`/hr/face-events?date=${faceDate}`).then(d=>{if(live)setFace(d);}).catch(()=>{if(live)setFace(null);});return()=>{live=false;};},[view,faceDate,doc]);
+  const facePeople=face?.enabled&&face.date===listDate?face.people:[],faceUnknown=facePeople.filter(p=>p.status==='unknown').length;
   const askLeave=()=>!dirty||confirmLeave(t("Saqlanmagan o'zgarishlar bor. Ularni tashlab ketasizmi?"));
   const run=async(fn)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(e){setError(e.message);notify(e.message);}finally{setBusy(false);}};
+  const goMonth=m=>{if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)||m<'2000-01'||m>'2100-12'||m===month||!askLeave())return;setDoc(null);setLoading(true);setMonth(m);setDirty(false);};
+  const stepMonth=n=>{const d=new Date(Date.UTC(+month.slice(0,4),+month.slice(5)-1+n,1));goMonth(d.toISOString().slice(0,7));};
+  const discard=()=>{setListEdits({});setDays(doc?.attendance?.[selected]||{});setDirty(false);};
+  const pickMode=m=>{if(m!==timeMode&&askLeave()){setTimeMode(m);discard();}};
   const refresh=()=>{if(askLeave())load();};
   const changeView=v=>{if(askLeave()){setProfileId('');if(onViewChange){onViewChange(v);return;}setView(v);setDirty(false);setDays(doc?.attendance?.[selected]||{});}};
   const choose=id=>{if(askLeave()){setSelected(id);setDirty(false);}};
@@ -212,14 +221,17 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
   if(view==='archive')return <HrDocuments notify={notify} openForm={openForm} onViewChange={changeView} tabs={tabs} onOpenEmployee={id=>{changeView('employees');setProfileId(id);}} onOpenMonth={m=>{if(m!==month){setDoc(null);setLoading(true);setMonth(m);}changeView('time');}}/>;
   if(['overview','leaves','shifts','orders','documents','equipment'].includes(view))return <HrWorkforce canWrite={manage} tabs={tabs} view={view} onViewChange={changeView} notify={notify} openForm={openForm}/>;
   return <section className="sheet hr-module" aria-busy={loading}>
-    <div className="hr-heading hr-no-print"><div><span className="hr-eyebrow">{t('Xodimdan to‘lovgacha')}</span><h2>{t('Kadrlar bo‘limi')}</h2><p className="hint">{t('Xodimlar → tabel → hisoblash → to‘lov → oy yopish')}</p></div><button className="btn" disabled={busy} onClick={refresh}><Icon name="moves"/>{t('Qayta yuklash')}</button></div>
+    <HrNavigation view={view} onChange={changeView} tabs={tabs} onRefresh={refresh} busy={busy}/>
     <HrDeadlineNotice onOpen={()=>changeView('reminders')}/>
-    <HrNavigation view={view} onChange={changeView} tabs={tabs}/>
-    {view!=='employees'&&<div className="hr-toolbar hr-no-print"><label>{t('Hisob oyi')}<input type="month" min="2000-01" max="2100-12" value={month} onChange={e=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)&&askLeave()){setDoc(null);setLoading(true);setMonth(e.target.value);setDirty(false);}}}/></label>
+    {view!=='employees'&&<div className="hr-toolbar hrt-bar hr-no-print">
+      <div className="hrt-month"><button className="btn" aria-label={t('Oldingi oy')} title={t('Oldingi oy')} onClick={()=>stepMonth(-1)}><Icon name="chevL"/></button><input type="month" aria-label={t('Hisob oyi')} min="2000-01" max="2100-12" value={month} onChange={e=>goMonth(e.target.value)}/><button className="btn" aria-label={t('Keyingi oy')} title={t('Keyingi oy')} onClick={()=>stepMonth(1)}><Icon name="chevR"/></button></div>
       {doc&&<span className={`hr-state ${doc.status}`}>{t(MONTH_STATUS[doc.status])}</span>}
       {manage&&!loading&&!doc&&!error&&<button className="btn primary" onClick={newMonth}>{t('Hisob oyini ochish')}</button>}
-      {manage&&editable&&<button className="btn" onClick={settings}>{t('Oy sozlamalari')}</button>}
-      {months.length>0&&<label>{t('Saqlangan oylar')}<select value={months.some(m=>m.month===month)?month:''} onChange={e=>{if(e.target.value&&e.target.value!==month&&askLeave()){setDoc(null);setLoading(true);setMonth(e.target.value);setDirty(false);}}}><option value="">{t('Tanlang')}</option>{months.map(m=><option key={m.month} value={m.month}>{m.month} · {t(MONTH_STATUS[m.status])}</option>)}</select></label>}
+      {months.length>1&&<select aria-label={t('Saqlangan oylar')} title={t('Saqlangan oylar')} value={months.some(m=>m.month===month)?month:''} onChange={e=>goMonth(e.target.value)}><option value="">{t('Saqlangan oylar')}</option>{months.map(m=><option key={m.month} value={m.month}>{m.month} · {t(MONTH_STATUS[m.status])}</option>)}</select>}
+      <div className="hrt-acts">
+        {manage&&editable&&<button className="btn" onClick={settings}>{t('Oy sozlamalari')}</button>}
+        {doc&&view==='time'&&<><button className="btn" title={t('Oylik tabel')+' · Excel'} disabled={busy||loading||dirty||!!error} onClick={()=>run(()=>exportTimesheet({month,employees:eligible,doc,company,t}))}><Icon name="download"/>Excel</button><button className="btn" title={t('Qog‘oz shakli: imzo va muhr joylari bilan, A4 albom')} disabled={busy||loading||dirty||!!error||!eligible.length} onClick={()=>setPrinting(true)}><Icon name="print"/>{t('Chop etish')}</button></>}
+      </div>
     </div>}
     {error&&<p role="alert" className="err">{t(error)}</p>}
     {seePay&&ratesOpen&&employee&&<dialog ref={ratesDialog} className="wide-dlg" onClose={closeRates} onCancel={closeRates}><div style={{padding:22,display:'grid',gap:14,maxHeight:'calc(100vh - 40px)',overflow:'auto'}}><div className="hr-heading"><h3>{t('Maosh tarixi')} · {show(employee.name)}</h3><div className="acts"><button className="btn primary" disabled={!rates||!pay} onClick={()=>rateForm(employee)}>{t('Maosh belgilash')}</button><button className="btn" onClick={closeRates}>{t('Yopish')}</button></div></div><p className="hint">{t('Har bir maosh o‘z sanasidan amal qiladi. Tasdiqlangan davr o‘zgarmaydi.')}</p>{!rates?<div className="loading">{t("Ma'lumotlar yuklanmoqda…")}</div>:<><div className="tbl-wrap"><table><thead><tr>{['Amal qilish sanasi','Lavozim maoshi','Koeffitsiyent haqi','Razryad','Sabab','Amallar'].map(x=><th key={x}>{t(x)}</th>)}</tr></thead><tbody>{rates.map(r=><tr key={r.id}><td>{r.effectiveDate}</td><td>{fmtN(r.salary,2)}</td><td>{fmtN(r.coefficient,2)}</td><td>{r.grade}</td><td>{r.reason}</td><td><button className="btn sm" disabled={!pay||months.some(m=>m.status!=='draft'&&m.month>=r.effectiveDate.slice(0,7))} onClick={()=>rateForm(employee,r)}>{t('Tahrirlash')}</button></td></tr>)}</tbody></table></div>{!rates.length&&<p>{t('Maosh belgilanmagan')}</p>}</>}</div></dialog>}
@@ -248,28 +260,28 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
         {!visible.length&&<div className="empty">{t('Xodimlar hali kiritilmagan')}</div>}
         {employee&&!ratesOpen&&<div className="hr-card"><h3>{show(employee.name)}</h3><p>{show(employee.position)} · {show(employee.department)}</p><p className="hint">{employee.notes}</p>{employee.endDate&&<p>{t('Oxirgi ish kuni')}: {employee.endDate}</p>}</div>}
       </>}
-      {view!=='employees'&&!doc&&!error&&<div className="empty"><h3>{t('Bu oy hali ochilmagan')}</h3><p>{t('Mas’ul xodim oy normasini tekshirib, hisob oyini ochadi.')}</p></div>}
-      {view==='time'&&<HrFaceDay/>}
-      {view==='time'&&!doc&&!error&&!loading&&<HrSignedTimesheet month={month} onOpenArchive={()=>changeView('archive')} notify={notify}/>}
+      {view==='time'&&<div className="hrt-modes hr-no-print">
+        <div className="hrt-tabs" role="group" aria-label={t('Ko‘rinish')}>{[['list','Kunlik ro‘yxat'],['grid','Oylik jadval'],['calendar','Oylik kalendar'],...(face?.enabled?[['face','Face ID keldi-ketdi']]:[]),['signed','Imzolangan tabel']].map(([k,l])=><button key={k} aria-pressed={timeMode===k} onClick={()=>pickMode(k)}>{t(l)}{k==='face'&&faceUnknown>0&&<b title={t('Bunday ismli xodim topilmadi')}>{faceUnknown}</b>}</button>)}</div>
+        {doc&&editable&&['list','calendar'].includes(timeMode)&&<label title={t('Har bir kun uchun smenalar soni alohida tanlanadi. Ikki smenaning soatlarini alohida kiriting; jami avtomatik hisoblanadi.')}>{t('Yangi yozuvlar rejimi')}<select value={entryShiftCount} onChange={e=>setEntryShiftCount(+e.target.value)}><option value='1'>{t('1 smena')}</option><option value='2'>{t('2 smena')}</option></select></label>}
+      </div>}
+      {view!=='employees'&&!doc&&!error&&!(view==='time'&&['face','signed'].includes(timeMode))&&<div className="empty"><h3>{t('Bu oy hali ochilmagan')}</h3><p>{t('Mas’ul xodim oy normasini tekshirib, hisob oyini ochadi.')}</p></div>}
+      {view==='time'&&timeMode==='face'&&<HrFaceDay initialDate={faceDate}/>}
+      {view==='time'&&timeMode==='signed'&&!error&&<HrSignedTimesheet month={month} status={doc?.status} onPrint={doc&&eligible.length?()=>setPrinting(true):null} onOpenArchive={()=>changeView('archive')} notify={notify}/>}
       {doc&&view==='time'&&<>
-        <div className="hr-toolbar"><button className="btn" disabled={busy||loading||dirty||!!error} onClick={()=>run(()=>exportTimesheet({month,employees:eligible,doc,company,t}))}><Icon name="download"/>{t('Oylik tabel')} · Excel</button><button className="btn" disabled={busy||loading||dirty||!!error||!eligible.length} onClick={()=>setPrinting(true)}><Icon name="print"/>{t('Chop etish varag‘i')}</button><span className="hint">{t('Qog‘oz shakli: imzo va muhr joylari bilan, A4 albom')}</span></div>
-        <HrSignedTimesheet month={month} status={doc.status} onPrint={eligible.length?()=>setPrinting(true):null} onOpenArchive={()=>changeView('archive')} notify={notify}/>
-        {editAttendance&&<div className='hr-toolbar'><label>{t('Yangi yozuvlar rejimi')}<select value={entryShiftCount} onChange={e=>setEntryShiftCount(+e.target.value)}><option value='1'>{t('1 smena')}</option><option value='2'>{t('2 smena')}</option></select></label><span className='hint'>{t('Har bir kun uchun smenalar soni alohida tanlanadi. Ikki smenaning soatlarini alohida kiriting; jami avtomatik hisoblanadi.')}</span></div>}
-        <div className='hr-view-switch'><button className={`btn ${timeMode==='list'?'primary':''}`} onClick={()=>{if(askLeave()){setTimeMode('list');setListEdits({});setDirty(false);setDays(doc.attendance[selected]||{});}}}>{t('Kunlik ro‘yxat')}</button><button className={`btn ${timeMode==='calendar'?'primary':''}`} onClick={()=>{if(askLeave()){setTimeMode('calendar');setListEdits({});setDirty(false);}}}>{t('Oylik kalendar')}</button><button className={`btn ${timeMode==='grid'?'primary':''}`} onClick={()=>{if(askLeave()){setTimeMode('grid');setListEdits({});setDirty(false);setDays(doc.attendance[selected]||{});}}}>{t('Oylik jadval')}</button></div>
         {timeMode==='grid'&&<HrMonthGrid employees={eligible} doc={doc} month={month} onPick={id=>{setSelected(id);setTimeMode('calendar');}}/>}
-        {timeMode==='list'&&<>
-          <div className="hr-toolbar"><button className="btn" disabled={busy} onClick={()=>{if(!askLeave())return;const date=today();setListEdits({});setDirty(false);setListDay(+date.slice(8));if(month!==date.slice(0,7)){setDoc(null);setLoading(true);setMonth(date.slice(0,7));}}}>{t('Bugun')}</button><label>{t('Sana')}<select aria-label={t('Sana')} value={listDay} disabled={busy} onChange={e=>{if(askLeave()){setListDay(+e.target.value);setListEdits({});setDirty(false);}}}>{dayList.map(d=><option key={d} value={d}>{String(d).padStart(2,'0')}.{month.slice(5)}.{month.slice(0,4)}</option>)}</select></label><button className="btn primary" disabled={!editable||!dirty} onClick={()=>run(async()=>{let version=doc.version;for(const [id,value] of Object.entries(listEdits)){const updated={...doc.attendance[id]};if(value.status)updated[listDay]=value;else delete updated[listDay];const result=await api(`/hr/months/${month}/attendance/${id}`,{method:'PUT',body:{version,days:updated}});version=result.version;}await load();notify('Saqlandi');})}>{t('Tabelni saqlash')}</button><span className="hint">{t(dirty?'Saqlanmagan o‘zgarishlar':'Saqlangan')}</span></div>
-          <p className="hint">{t(editAttendance?'Sanani tanlang, har bir xodimning holati va ishlagan soatini belgilang.':"Ko'rish rejimi")}</p>
-          <div className='tbl-wrap hr-daily'><table><thead><tr>{['Xodim','Sex / bo‘lim','Kunlik davomat va smenalar','Jami soat'].map(x=><th key={x}>{t(x)}</th>)}</tr></thead><tbody>{eligible.filter(e=>employed(e,`${month}-${String(listDay).padStart(2,'0')}`)).map(e=>{const v=listEdits[e.id]||doc.attendance[e.id]?.[listDay]||emptyAttendance(entryShiftCount);const update=(key,value)=>{setListEdits(prev=>({...prev,[e.id]:updateAttendance(v,key,value)}));setDirty(true);};return <tr key={e.id}><td><strong>{show(e.name)}</strong><div className='hint'>{e.code} · {show(e.position)}</div></td><td>{e.department||'—'}</td><td><HrAttendanceFields value={v} disabled={!editable} onChange={update} label={e.name}/></td><td>{v.hours||0}</td></tr>;})}</tbody></table></div>
-          {!eligible.length&&<p className="empty">{t('Xodimlar hali kiritilmagan')}</p>}
-        </>}
+        {timeMode==='list'&&<HrDaySheet employees={eligible} doc={doc} month={month} day={listDay} edits={listEdits} shiftCount={entryShiftCount} editable={editable} busy={busy} dirty={dirty} face={face?.enabled?facePeople:null}
+          onDay={d=>{if(d!==listDay&&askLeave()){setListDay(d);setListEdits({});setDirty(false);}}}
+          onToday={()=>{const date=today();if(!askLeave())return;setListEdits({});setDirty(false);setListDay(+date.slice(8));if(month!==date.slice(0,7)){setDoc(null);setLoading(true);setMonth(date.slice(0,7));}}}
+          onChange={(id,value)=>{setListEdits(prev=>({...prev,[id]:value}));setDirty(true);}}
+          onDiscard={discard}
+          onSave={()=>run(async()=>{let version=doc.version;for(const [id,value] of Object.entries(listEdits)){const updated={...doc.attendance[id]};if(value.status)updated[listDay]=value;else delete updated[listDay];const result=await api(`/hr/months/${month}/attendance/${id}`,{method:'PUT',body:{version,days:updated}});version=result.version;}await load();notify('Saqlandi');})}/>}
         {timeMode==='calendar'&&<>
-        <div className="hr-toolbar hr-no-print"><label>{t('Xodim')}<select value={eligible.some(e=>e.id===selected)?selected:''} onChange={e=>choose(e.target.value)}><option value="">{t('Tanlang')}</option>{eligible.map(e=><option value={e.id} key={e.id}>{e.code} · {show(e.name)}</option>)}</select></label><span className="hint">{t('Oy normasi')}: {doc.normHours} {t('soat')}</span></div>
+        <div className="hr-toolbar hr-no-print"><label>{t('Xodim')}<select value={eligible.some(e=>e.id===selected)?selected:''} onChange={e=>choose(e.target.value)}><option value="">{t('Tanlang')}</option>{eligible.map(e=><option value={e.id} key={e.id}>{e.code} · {show(e.name)}</option>)}</select></label>
+          {employee&&eligible.some(e=>e.id===selected)&&<><button className="btn" title={t('Jadvaldan to‘ldirish namuna hisoblanadi. Haqiqiy kelish-ketish va soatlarni tekshirib saqlang.')} disabled={!editable} onClick={fillSchedule}>{t(entryShiftCount===2?'Ish jadvalidan to‘ldirish (1-smena 8 soat)':'Ish jadvalidan to‘ldirish (8 soat)')}</button>
+          <span className="hrt-sum" aria-live="polite">{t('Ish kuni')}: <b>{Object.values(days).filter(d=>+d.hours>0).length}</b> · {t('Ish soati')}: <b>{fmtN(Object.values(days).reduce((s,d)=>s+(+d.hours||0),0),2)}</b> / {doc.normHours}</span></>}</div>
         {employee&&eligible.some(e=>e.id===selected)?<>
-          <div className="hr-toolbar hr-no-print"><button className="btn" disabled={!editable} onClick={fillSchedule}>{t(entryShiftCount===2?'Ish jadvalidan to‘ldirish (1-smena 8 soat)':'Ish jadvalidan to‘ldirish (8 soat)')}</button><button className="btn primary" disabled={!editable||!dirty} onClick={()=>run(async()=>{await api(`/hr/months/${month}/attendance/${selected}`,{method:'PUT',body:{version:doc.version,days:Object.fromEntries(Object.entries(days).filter(([,v])=>v.status))}});await load();notify('Saqlandi');})}><Icon name="save"/>{t(dirty?'Tabelni saqlash':'Saqlangan')}</button><span role="status">{t(dirty?'Saqlanmagan o‘zgarishlar':'Saqlangan')}</span></div>
-          <p className="hint">{t('Jadvaldan to‘ldirish namuna hisoblanadi. Haqiqiy kelish-ketish va soatlarni tekshirib saqlang.')}</p>
-          <div className="hr-time-totals" aria-live="polite"><strong>{t('Ish kuni')}: {Object.values(days).filter(d=>+d.hours>0).length}</strong><strong>{t('Ish soati')}: {fmtN(Object.values(days).reduce((s,d)=>s+(+d.hours||0),0),2)}</strong></div>
-          <div className='hr-time-grid'>{dayList.map(d=>{const date=`${month}-${String(d).padStart(2,'0')}`,v=days[d]||emptyAttendance(entryShiftCount),disabled=!editable||!employed(employee,date);return <div key={d} className={`hr-time-day ${v.status||''}`}><strong>{d} <small>{t(['Ya','Du','Se','Ch','Pa','Ju','Sh'][new Date(date+'T00:00:00Z').getUTCDay()])}</small></strong><HrAttendanceFields value={v} disabled={disabled} label={String(d)} onChange={(key,value)=>changeDay(d,key,value)}/></div>;})}</div>
+          <div className='hrt-cal'>{dayList.map(d=>{const date=`${month}-${String(d).padStart(2,'0')}`,wd=new Date(date+'T00:00:00Z').getUTCDay(),v=days[d]||emptyAttendance(entryShiftCount),off=!employed(employee,date),rest=!doc.workDays.includes(wd)||doc.holidays.includes(date);return <div key={d} style={{'--col':(wd+6)%7+1}} className={`hrt-day${rest?' rest':''}${off?' out':''}`}><strong>{d}<small>{t(['Ya','Du','Se','Ch','Pa','Ju','Sh'][wd])}</small></strong><HrAttendanceFields compact value={v} disabled={!editable||off} label={String(d)} onChange={(key,value)=>changeDay(d,key,value)}/></div>;})}</div>
+          {dirty&&<div className="hrt-save hr-no-print" role="status"><span>{t('Saqlanmagan o‘zgarishlar')}</span><button className="btn" disabled={busy} onClick={discard}>{t('Bekor qilish')}</button><button className="btn primary" disabled={!editable} onClick={()=>run(async()=>{await api(`/hr/months/${month}/attendance/${selected}`,{method:'PUT',body:{version:doc.version,days:Object.fromEntries(Object.entries(days).filter(([,v])=>v.status))}});await load();notify('Saqlandi');})}><Icon name="save"/>{t('Tabelni saqlash')}</button></div>}
         </>:<p className="empty">{t('Tabel uchun xodimni tanlang')}</p>}
         </>}
       </>}
