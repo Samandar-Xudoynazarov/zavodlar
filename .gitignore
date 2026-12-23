@@ -30,3 +30,4 @@ tmp-preview/
 
 # Face ID dasturining oxirgi holati
 face-id/holat.json*
+face-id/*.log
