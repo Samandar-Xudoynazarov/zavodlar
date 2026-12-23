@@ -1,0 +1,69 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { Router } from 'express';
+import { one, q, rows } from '../db.js';
+import { ValidationError, validDate } from '../valid.js';
+import { today } from '../payroll.js';
+import { faceDays, fillTimesheet, sameDay } from '../face-timesheet.js';
+
+// Ofisdagi dastur (face-id/agent.mjs) FACE_ID_TOKEN bilan yozadi. Token o'rnatilmagan bo'lsa, qabul qilish o'chiq.
+const hash = (v) => createHash('sha256').update(String(v)).digest();
+export function validFaceToken(header) {
+  const secret = process.env.FACE_ID_TOKEN || '';
+  if (secret.length < 32) return false;
+  return timingSafeEqual(hash(String(header || '').replace(/^Bearer\s+/i, '')), hash(secret));
+}
+const str = (v, max) => String(v ?? '').trim().slice(0, max);
+function cleanEvent(e) {
+  const serial = Number(e?.serialNo), method = Number(e?.method), personNo = str(e?.personNo, 40);
+  // Vaqt mintaqasi ko'rsatilmagan vaqt qabul qilinmaydi: server boshqa mintaqada bo'lishi mumkin
+  const timed = typeof e?.time === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/.test(e.time);
+  if (!Number.isSafeInteger(serial) || serial < 0 || !Number.isInteger(method) || method < 0 || method > 1e6 || !personNo || !timed || Number.isNaN(Date.parse(e.time)))
+    throw new ValidationError("Face ID yozuvi noto'g'ri");
+  return { serialNo: serial, time: new Date(e.time).toISOString(), personNo, personName: str(e.personName, 120), method, mark: str(e.mark, 30) };
+}
+
+const filledOn = new Map();
+export const faceIngest = Router();
+faceIngest.post('/', async (req, res) => {
+  if (!validFaceToken(req.get('authorization'))) return res.status(403).json({ error: 'Face ID kaliti tasdiqlanmadi' });
+  const b = req.body || {}, device = str(b.device, 60);
+  if (!device || !Array.isArray(b.events) || b.events.length > 500) throw new ValidationError("Face ID so'rovi noto'g'ri");
+  const factory = await one('SELECT id FROM factories WHERE code=$1 AND NOT archived', [str(b.factory, 60)]);
+  if (!factory) throw new ValidationError('Bunday kodli zavod topilmadi');
+  const events = b.events.map(cleanEvent);
+  // Qayta yuborilgan yozuv ikkinchi marta qo'shilmaydi
+  const r = await q(
+    `INSERT INTO hr_face_events(factory_id,device,serial_no,event_at,person_no,person_name,method,mark)
+     SELECT $1,$2,x."serialNo",x.time,x."personNo",x."personName",x.method,x.mark
+     FROM jsonb_to_recordset($3::jsonb) AS x("serialNo" bigint,time timestamptz,"personNo" text,"personName" text,method int,mark text)
+     ON CONFLICT DO NOTHING`,
+    [factory.id, device, JSON.stringify(events)]
+  );
+  // Tabel yangi yozuv kelganda va har kuni bir marta (kecha tugagan kun uchun) to'ldiriladi
+  let filled = 0;
+  if (r.rowCount || filledOn.get(factory.id) !== today()) {
+    filled = await fillTimesheet(factory.id);
+    filledOn.set(factory.id, today());
+  }
+  res.json({ received: events.length, added: r.rowCount, filled });
+});
+
+// Bir kunlik keldi-ketdi va tabeldagi holati
+const r = Router();
+r.get('/face-events', async (req, res) => {
+  const date = req.query.date || today();
+  if (!validDate(date)) throw new ValidationError("Sana noto'g'ri");
+  const f = req.factoryId, day = String(+date.slice(8));
+  const enabled = !!(await one('SELECT 1 AS x FROM hr_face_events WHERE factory_id=$1 LIMIT 1', [f]));
+  if (!enabled) return res.json({ date, enabled, people: [] });
+  const employees = await rows('SELECT id,code,name,department FROM hr_employees WHERE factory_id=$1', [f]);
+  const month = await one('SELECT attendance FROM hr_months WHERE factory_id=$1 AND month=$2', [f, date.slice(0, 7)]);
+  const written = new Map((await rows('SELECT employee_id,hours FROM hr_face_days WHERE factory_id=$1 AND work_date=$2', [f, date])).map((x) => [x.employeeId, x.hours]));
+  const people = (await faceDays(f, date, date, employees)).map(({ employee: e, ...d }) => {
+    const cell = e && month?.attendance[e.id]?.[day], mine = e && written.get(e.id);
+    const status = !e ? 'unknown' : mine !== undefined ? (sameDay(cell, mine) ? 'filled' : 'manual') : cell?.status ? 'manual' : date >= today() ? 'today' : d.state === 'ok' ? 'waiting' : d.state;
+    return { personNo: d.personNo, name: e?.name || d.personName, employeeId: e?.id || null, firstAt: d.first, lastAt: d.passes > 1 ? d.last : null, passes: d.passes, hours: d.hours, status };
+  });
+  res.json({ date, enabled, people });
+});
+export default r;

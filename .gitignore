@@ -27,3 +27,6 @@ tmp/deploy-frontend/
 frontend-next.tgz
 frontend-next.tgz
 tmp-preview/
+
+# Face ID dasturining oxirgi holati
+face-id/holat.json*

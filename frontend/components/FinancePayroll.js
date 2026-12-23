@@ -13,6 +13,7 @@ const columns = [
   ["openingBalance", "Oldingi qoldiq"],
   ["base", "Vaqtbay ish haqi"],
   ["coefficient", "Koeffitsiyent"],
+  ["overtime", "Ortiqcha soat ustamasi"],
   ["extra", "Qo‘shimcha"],
   ["tripPay", "Xizmat safari"],
   ["gross", "Jami hisoblandi"],
@@ -159,7 +160,7 @@ export default function FinancePayroll({ notify, openForm, onManage, data, canPa
       setBusy(false);
     }
   }
-  const facts = [["hours", "Soat", 0], ["openingBalance", "Oldingi qoldiq"], ["base", "Vaqtbay ish haqi"], ["coefficient", "Koeffitsiyent"], ["extra", "Qo‘shimcha"], ["tripPay", "Xizmat safari"], ["gross", "Jami hisoblandi"], ["tax", "JShDS"], ["deductions", "Ushlanma"], ["net", "Sof maosh"], ["cash", "Naqd"], ["card", "Kartaga"], ["social", "Ijtimoiy soliq (zavod)"]];
+  const facts = [["hours", "Soat", 0], ["openingBalance", "Oldingi qoldiq"], ["base", "Vaqtbay ish haqi"], ["coefficient", "Koeffitsiyent"], ["overtime", "Ortiqcha soat ustamasi"], ["extra", "Qo‘shimcha"], ["tripPay", "Xizmat safari"], ["gross", "Jami hisoblandi"], ["tax", "JShDS"], ["deductions", "Ushlanma"], ["net", "Sof maosh"], ["cash", "Naqd"], ["card", "Kartaga"], ["social", "Ijtimoiy soliq (zavod)"]];
   return (
     <section className="sheet finance-module fl pay-register">
       <div className="fl-top">

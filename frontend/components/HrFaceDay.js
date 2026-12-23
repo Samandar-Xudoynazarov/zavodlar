@@ -1,0 +1,41 @@
+"use client";
+import { useEffect, useState } from 'react';
+import { api } from '@/lib/api';
+import { useT } from '@/lib/i18n';
+import { fmtN, today } from '@/lib/calc';
+
+// Face ID terminalidan kelgan keldi-ketdi: kim qachon o'tgani va tabelga yozilgan-yozilmagani
+const STATUS = {
+  filled: ['Tabelga yozildi', 'ok'],
+  manual: ['Tabel qo‘lda kiritilgan'],
+  today: ['Kun tugagach hisoblanadi'],
+  waiting: ['Tabelga hali yozilmagan'],
+  one: ['Bir marta o‘tgan, soatni qo‘lda kiriting', 'warn'],
+  night: ['Tungi smenaga o‘xshaydi, soatni qo‘lda kiriting', 'warn'],
+  unknown: ['Bunday ismli xodim topilmadi', 'warn'],
+};
+const time = (v) => (v ? new Date(v).toLocaleTimeString('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }) : '—');
+
+export default function HrFaceDay() {
+  const t = useT();
+  const [date, setDate] = useState(today), [data, setData] = useState(null), [error, setError] = useState('');
+  useEffect(() => {
+    if (!date) return;
+    let live = true;
+    api(`/hr/face-events?date=${date}`).then((d) => { if (live) { setData(d); setError(''); } }).catch((e) => { if (live) setError(e.message); });
+    return () => { live = false; };
+  }, [date]);
+  if (!error && !data?.enabled) return null; // bu zavodda Face ID yo'q
+  const people = data?.date === date ? data.people : [];
+  return <section className="hr-card hr-no-print" aria-label={t('Face ID keldi-ketdi')}>
+    <div className="hr-toolbar"><h3>{t('Face ID keldi-ketdi')}</h3>
+      <label>{t('Sana')}<input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label></div>
+    {error ? <p role="alert" className="err">{error}</p> : !people.length ? <p className="hint">{t('Bu kunda yozuv yo‘q')}</p> : <div className="tbl-wrap"><table>
+      <thead><tr><th>{t('Xodim')}</th><th>{t('Keldi')}</th><th>{t('Ketdi')}</th><th className="r">{t('Soat')}</th><th>{t('Holat')}</th></tr></thead>
+      <tbody>{people.map((p) => { const [label, tone] = STATUS[p.status] || STATUS.waiting; return <tr key={p.employeeId || p.personNo}>
+        <td>{p.name || p.personNo}</td><td>{time(p.firstAt)}</td><td>{time(p.lastAt)}</td><td className="r">{p.hours === null ? '—' : fmtN(p.hours)}</td>
+        <td><span className={`hrx-pill ${tone || ''}`}>{t(label)}</span></td></tr>; })}</tbody>
+    </table></div>}
+    <p className="hint">{t('Soat birinchi va oxirgi o‘tishdan hisoblanadi, yarim soatgacha yaxlitlanadi. Tushlik ayriladi: ishlab chiqarish bo‘limida 11:30–12:30, qolganlarda 12:00–13:00.')}</p>
+  </section>;
+}

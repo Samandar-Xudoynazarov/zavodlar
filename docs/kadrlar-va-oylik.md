@@ -48,7 +48,8 @@ Google Sheetsdagi namuna asos qilib olindi. Jadvaldagi haqiqiy xodimlar va ularn
 
 - Ishlangan vaqt haqi = lavozim maoshi / oy soati normasi × ishlangan soat.
 - Koeffitsiyent haqi = to‘liq oy uchun koeffitsiyent haqi / oy soati normasi × ishlangan soat.
-- Jami hisoblandi = ishlangan vaqt haqi + koeffitsiyent haqi + qo‘shimcha haq + xizmat safari haqi.
+- Ortiqcha soat ustamasi = bir kunda 8 soatdan ortiq ishlangan soat × (lavozim maoshi + koeffitsiyent haqi) / oy soati normasi × (barobar − 1). Barobar oy sozlamasida turadi: yangi oyda 1,5 taklif qilinadi, ilgari ochilgan oylarda 1 (ustamasiz).
+- Jami hisoblandi = ishlangan vaqt haqi + koeffitsiyent haqi + ortiqcha soat ustamasi + qo‘shimcha haq + xizmat safari haqi.
 - Daromad solig‘i = jami hisoblandi × oy sozlamasidagi foiz.
 - Sof hisoblangan = jami hisoblandi − soliq − boshqa ushlanmalar.
 - To‘lanishi lozim = oldingi qarz + sof hisoblangan − naqd to‘langan − kartaga to‘langan.
@@ -59,7 +60,7 @@ Hisob pulning yuzdan birigacha yaxlitlanadi. Soatga mutanosib haq va soliq butun
 
 Maosh tarixidagi yozuv xato bo‘lsa, tasdiqlanmagan davrda **Tahrirlash** orqali tuzatiladi va o‘zgarish jurnalga yoziladi. Tasdiqlangan davrda bu tugma yopiladi.
 
-**Muhim:** ta’til puli, kasallik nafaqasi, tungi yoki ortiqcha ish ustamalari alohida qoidalar bo‘yicha avtomatik hisoblanmaydi. Davomat holati va smena qayd etiladi; tegishli haqni buxgalter tekshirib qo‘shimcha haq yoki xizmat safari maydoniga kiritadi. Ish haqi kalendari va bayramlar avtomatik ravishda huquqiy manbadan olinmaydi.
+**Muhim:** ta’til puli, kasallik nafaqasi, tungi ish yoki dam olish kunidagi ish ustamalari avtomatik hisoblanmaydi. Davomat holati va smena qayd etiladi; tegishli haqni buxgalter tekshirib qo‘shimcha haq yoki xizmat safari maydoniga kiritadi. Ish haqi kalendari va bayramlar avtomatik ravishda huquqiy manbadan olinmaydi.
 
 Manfiy qarz xodimga ortiqcha to‘lov yoki avans berilganini bildiradi; keyingi oyga shu ishora bilan ko‘chadi. Oldingi hisobda mavjud bo‘lgan xodimning qarzi avtomatik olinadi. Yangi xodimning dasturdagi birinchi hisobiga boshlang‘ich qarz kiritish mumkin.
 

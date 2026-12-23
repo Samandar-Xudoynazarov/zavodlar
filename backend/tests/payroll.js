@@ -74,6 +74,13 @@ try {
     assert.ok(!Object.hasOwn(safe,'snapshot'));
     assert.equal((await call('/hr/months/2026-10/approve','POST',{version:m.version},users[role])).status,403);
   }
+  // Ortiqcha soat: 10 soatlik kunda 8 dan ortig'i 1,5 barobar; barobar 1 bo'lsa hisob avvalgidek
+  {const E=[{id:'x',code:'1',name:'X',hireDate:'2026-01-01',endDate:''}],R=[{id:'r',employeeId:'x',effectiveDate:'2026-01-01',salary:1680000,coefficient:168000,grade:''}];
+   const calc=(overtimeRate,days)=>calculatePayroll({month:'2026-11',normHours:168,taxRate:0,adjustments:{},attendance:{x:days},overtimeRate},E,R)[0],W=(hours,status='work')=>({status,hours,shift:'day'});
+   const p=calc(1.5,{2:W(10),3:W(8),4:W(6),5:W(10,'trip')});assert.equal(p.overtimeHours,2);assert.equal(p.overtime,11000);assert.equal(p.base,340000);assert.equal(p.coefficient,34000);assert.equal(p.gross,385000);
+   for(const rate of [1,undefined]){const one=calc(rate,{2:W(10)});assert.equal(one.overtime,0);assert.equal(one.gross,110000);}}
+  assert.equal(m.overtimeRate,1);assert.equal(m.payroll[0].overtime,0);
+  assert.equal((await call('/hr/months/2026-10/settings','PUT',{version:m.version,normHours:168,taxRate:m.taxRate,workDays:m.workDays,holidays:[],overtimeRate:.5})).status,400);
   console.log('PASS role privacy, factory isolation and concurrent attendance protection');
   const requestId=crypto.randomUUID(),payment={requestId,employeeId:e.id,amount:1000,date:'2026-10-12',method:'cash',kind:'advance',note:'Test',version:m.version};
   const duplicate=await Promise.all([call('/hr/months/2026-10/payments','POST',payment),call('/hr/months/2026-10/payments','POST',payment)]);

@@ -7,6 +7,7 @@ import { PAY_ROLES, HR_ROLES, TIME_ROLES, money, number, text, today, monthEnd, 
 import workforce from './workforce.js';
 import personnel from './personnel.js';
 import documents from './hr-documents.js';
+import faceEvents from './face-events.js';
 import { cleanProfile,seedHiringDocs } from '../personnel.js';
 const r=Router();
 const EMPLOYEE_ADMINS=['admin','kadrlar'];
@@ -19,6 +20,7 @@ r.use(tools);
 r.use(workforce);
 r.use(personnel);
 r.use(documents);
+r.use(faceEvents);
 const event=(c,req,action,id,detail={})=>c.query('INSERT INTO hr_events(factory_id,actor,action,entity_id,detail) VALUES($1,$2,$3,$4,$5)',[req.factoryId,actor(req),action,id,JSON.stringify(detail)]);
 const lock=(c,f)=>c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,8172))',[f]);
 const invalidateDrafts=(c,f)=>c.query("UPDATE hr_months SET version=version+1,updated_at=now() WHERE factory_id=$1 AND status='draft'",[f]);
@@ -159,8 +161,8 @@ r.post('/months',guard(HR_ROLES),write(async(c,req)=>{
   const b=req.body||{}; monthEnd(b.month);
   const latest=await frozenThrough(c,req.factoryId);
   if (`${b.month}-01`<=latest) throw new ConflictError("Oldingi tasdiqlangan oydan avval yangi oy ochib bo'lmaydi");
-  const m=await one('INSERT INTO hr_months(factory_id,month,norm_hours,tax_rate,work_days,holidays) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',[req.factoryId,b.month,number(b.normHours,'Oy normasi',.01,744),12,JSON.stringify([1,2,3,4,5]),'[]'],c);
-  await event(c,req,'month.create',m.month,{normHours:m.normHours}); return {month:m.month,version:m.version};
+  const m=await one('INSERT INTO hr_months(factory_id,month,norm_hours,tax_rate,work_days,holidays,overtime_rate) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[req.factoryId,b.month,number(b.normHours,'Oy normasi',.01,744),12,JSON.stringify([1,2,3,4,5]),'[]',number(b.overtimeRate??1,'Ortiqcha soat haqi',1,5)],c);
+  await event(c,req,'month.create',m.month,{normHours:m.normHours,overtimeRate:m.overtimeRate}); return {month:m.month,version:m.version};
 }));
 r.get('/months/:month',async(req,res)=>{
   const data=await tx(async c=>{
@@ -177,8 +179,9 @@ r.put('/months/:month/settings',guard(HR_ROLES),write(async(c,req)=>{
   if (!Array.isArray(b.holidays)||b.holidays.length>31||b.holidays.some(d=>!validDate(d)||!d.startsWith(m.month+'-'))) throw new ValidationError("Dam olish sanalari noto'g'ri");
   const norm=number(b.normHours,'Oy normasi',.01,744);
   const tax=PAY_ROLES.includes(req.user.role)?number(b.taxRate,'Soliq foizi',0,100):m.taxRate;
-  await c.query('UPDATE hr_months SET norm_hours=$3,tax_rate=$4,work_days=$5,holidays=$6 WHERE factory_id=$1 AND month=$2',[req.factoryId,m.month,norm,tax,JSON.stringify(days),JSON.stringify(b.holidays)]);
-  await event(c,req,'month.settings',m.month,{normHours:norm,taxRate:tax,workDays:days,holidays:b.holidays});
+  const overtime=PAY_ROLES.includes(req.user.role)&&b.overtimeRate!==undefined?number(b.overtimeRate,'Ortiqcha soat haqi',1,5):m.overtimeRate;
+  await c.query('UPDATE hr_months SET norm_hours=$3,tax_rate=$4,work_days=$5,holidays=$6,overtime_rate=$7 WHERE factory_id=$1 AND month=$2',[req.factoryId,m.month,norm,tax,JSON.stringify(days),JSON.stringify(b.holidays),overtime]);
+  await event(c,req,'month.settings',m.month,{normHours:norm,taxRate:tax,overtimeRate:overtime,workDays:days,holidays:b.holidays});
   const n=await bump(c,req.factoryId,m.month);return {version:n.version};
 }));
 r.put('/months/:month/attendance/:id',guard(TIME_ROLES),write(async(c,req)=>{

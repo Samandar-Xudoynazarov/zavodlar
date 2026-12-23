@@ -23,6 +23,7 @@ import HrNavigation from './HrNavigation';
 import HrEmployeeProfile from './HrEmployeeProfile';
 import HrDocuments from './HrDocuments';
 import HrSignedTimesheet from './HrSignedTimesheet';
+import HrFaceDay from './HrFaceDay';
 import { exportTimesheet } from '@/lib/hr-timesheet';
 
 const PAY=['admin','rahbar','buxgalter'];
@@ -127,15 +128,16 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
   }
   function newMonth() {
     const workDays=dayList.filter(d=>{const wd=new Date(`${month}-${String(d).padStart(2,'0')}T00:00:00Z`).getUTCDay();return wd>0&&wd<6;}).length;
-    openForm({title:'Hisob oyini ochish',values:{month,normHours:workDays*8},fields:[
+    openForm({title:'Hisob oyini ochish',values:{month,normHours:workDays*8,overtimeRate:1.5},fields:[
       {name:'month',label:'Oy (YYYY-MM)',req:true},
       {name:'normHours',label:'Oy ish soati normasi',type:'number',min:.01,step:.01,req:true},
+      {name:'overtimeRate',label:'8 soatdan ortiq ish haqi, necha barobar',type:'number',min:1,max:5,step:.01,req:true},
     ],onSubmit:async v=>{await api('/hr/months',{method:'POST',body:v});if(v.month!==month)setMonth(v.month);else await load();notify('Saqlandi');}});
   }
   function settings() {
     openForm({title:'Oy sozlamalari',values:{...doc,workDays:doc.workDays.join(','),holidays:doc.holidays.join(',')},fields:[
       {name:'normHours',label:'Oy ish soati normasi',type:'number',min:.01,step:.01,req:true},
-      ...(pay?[{name:'taxRate',label:'Daromad solig‘i, %',type:'number',min:0,step:.01,req:true}]:[]),
+      ...(pay?[{name:'taxRate',label:'Daromad solig‘i, %',type:'number',min:0,step:.01,req:true},{name:'overtimeRate',label:'8 soatdan ortiq ish haqi, necha barobar',type:'number',min:1,max:5,step:.01,req:true}]:[]),
       {name:'workDays',label:'Ish haftasi (1=Du, 7 o‘rniga 0=Ya)',req:true,wide:true},
       {name:'holidays',label:'Dam olish sanalari (vergul bilan)',wide:true}
     ],onSubmit:async v=>{await api(`/hr/months/${month}/settings`,{method:'PUT',body:{...v,version:doc.version,workDays:v.workDays.split(',').map(x=>Number(x.trim())),holidays:v.holidays.split(',').map(x=>x.trim()).filter(Boolean)}});await load();notify('Saqlandi');}});
@@ -200,10 +202,10 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
       const ds=doc.attendance[e.id]||{};const vals=Object.values(ds);return {name:e.name,code:e.code,department:e.department,...Object.fromEntries(dayList.map(d=>{const v=ds[d];return [`d${d}`,v?(['work','trip'].includes(v.status)?v.hours:t(STATUS.find(x=>x[0]===v.status)?.[1])):''];})),workedDays:vals.filter(v=>v.hours>0).length,hours:vals.reduce((s,v)=>s+v.hours,0)};
     });
     const sheets=[{name:t('Tabel'),title:`${t('Tabel')} - ${month}`,columns:[{key:'code',header:t('Tabel raqami'),width:14},{key:'name',header:t('F.I.Sh.'),width:28},{key:'department',header:t('Sex / bo‘lim')},...dayList.map(d=>({key:`d${d}`,header:String(d),width:11})),{key:'workedDays',header:t('Ish kuni'),type:'num',total:'sum'},{key:'hours',header:t('Ish soati'),type:'num',total:'sum'}],rows:timeRows}];
-    if(pay)sheets.unshift({name:t('Oylik'),title:`${t('Oylik hisoblash')} - ${month}`,subtitle:t(MONTH_STATUS[doc.status]),columns:[{key:'code',header:t('Tabel raqami')},{key:'name',header:t('F.I.Sh.'),width:28},{key:'department',header:t('Sex / bo‘lim')},...['hours','openingBalance','base','coefficient','extra','tripPay','gross','tax','deductions','net','cash','card','balance'].map(key=>({key,header:t(labels[key]),type:key==='hours'?'num':'money',total:'sum'}))],rows:payroll.filter(p=>!onlyPerson||p.employeeId===selected)});
+    if(pay)sheets.unshift({name:t('Oylik'),title:`${t('Oylik hisoblash')} - ${month}`,subtitle:t(MONTH_STATUS[doc.status]),columns:[{key:'code',header:t('Tabel raqami')},{key:'name',header:t('F.I.Sh.'),width:28},{key:'department',header:t('Sex / bo‘lim')},...['hours','overtimeHours','openingBalance','base','coefficient','overtime','extra','tripPay','gross','tax','deductions','net','cash','card','balance'].map(key=>({key,header:t(labels[key]),type:['hours','overtimeHours'].includes(key)?'num':'money',total:'sum'}))],rows:payroll.filter(p=>!onlyPerson||p.employeeId===selected)});
     await exportSheets({filename:`Kadrlar_${month}${onlyPerson?'_'+person?.code:''}.xlsx`,sheets,company});
   }
-  const labels={hours:'Ish soati',openingBalance:'Oldingi qarz',base:'Ishlangan vaqt haqi',coefficient:'Koeffitsiyent haqi',extra:'Qo‘shimcha haq',tripPay:'Xizmat safari haqi',gross:'Jami hisoblandi',tax:'Daromad solig‘i',deductions:'Boshqa ushlanmalar',net:'Sof hisoblangan',cash:'Naqd',card:'Bank kartasi',balance:'To‘lanishi lozim'};
+  const labels={hours:'Ish soati',overtimeHours:'Ortiqcha soat',openingBalance:'Oldingi qarz',base:'Ishlangan vaqt haqi',coefficient:'Koeffitsiyent haqi',overtime:'Ortiqcha soat ustamasi',extra:'Qo‘shimcha haq',tripPay:'Xizmat safari haqi',gross:'Jami hisoblandi',tax:'Daromad solig‘i',deductions:'Boshqa ushlanmalar',net:'Sof hisoblangan',cash:'Naqd',card:'Bank kartasi',balance:'To‘lanishi lozim'};
 
   if(view==='employees'&&profileId)return <HrEmployeeProfile employeeId={profileId} refreshKey={employees.find(e=>e.id===profileId)?.version} onBack={()=>setProfileId('')} onEdit={employeeForm} onOpenArchive={()=>changeView('archive')} notify={notify} openForm={openForm}/>;
   if(['staff','reminders'].includes(view))return <HrStaff company={company} view={view} tabs={tabs} onViewChange={changeView} openForm={openForm} notify={notify} onOpenEmployee={id=>{changeView('employees');setProfileId(id);}}/>;
@@ -247,6 +249,7 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
         {employee&&!ratesOpen&&<div className="hr-card"><h3>{show(employee.name)}</h3><p>{show(employee.position)} · {show(employee.department)}</p><p className="hint">{employee.notes}</p>{employee.endDate&&<p>{t('Oxirgi ish kuni')}: {employee.endDate}</p>}</div>}
       </>}
       {view!=='employees'&&!doc&&!error&&<div className="empty"><h3>{t('Bu oy hali ochilmagan')}</h3><p>{t('Mas’ul xodim oy normasini tekshirib, hisob oyini ochadi.')}</p></div>}
+      {view==='time'&&<HrFaceDay/>}
       {view==='time'&&!doc&&!error&&!loading&&<HrSignedTimesheet month={month} onOpenArchive={()=>changeView('archive')} notify={notify}/>}
       {doc&&view==='time'&&<>
         <div className="hr-toolbar"><button className="btn" disabled={busy||loading||dirty||!!error} onClick={()=>run(()=>exportTimesheet({month,employees:eligible,doc,company,t}))}><Icon name="download"/>{t('Oylik tabel')} · Excel</button><button className="btn" disabled={busy||loading||dirty||!!error||!eligible.length} onClick={()=>setPrinting(true)}><Icon name="print"/>{t('Chop etish varag‘i')}</button><span className="hint">{t('Qog‘oz shakli: imzo va muhr joylari bilan, A4 albom')}</span></div>
@@ -275,7 +278,7 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
         <p className="hint">{t('Ish haqi = lavozim maoshi ÷ oy normasi × ishlangan soat. Koeffitsiyent haqi ham soatga mutanosib.')}</p>
         <p className="hint">{t('Manfiy qoldiq xodimga ortiqcha to‘langan avansni bildiradi. U keyingi oyga ham o‘tadi.')}</p>
         <p className="hint">{t('Ta’til, kasallik, tungi va ortiqcha ish uchun alohida avtomatik ustama hisoblanmaydi. Tegishli summalarni buxgalter tekshirib qo‘shimcha haqda kiritadi.')}</p>
-        <div className="hr-toolbar hr-no-print"><span>{t('Oy normasi')}: {doc.normHours} · {t('Daromad solig‘i')}: {doc.taxRate}%</span><button className="btn" disabled={busy||!!error} onClick={()=>run(()=>exportReport())}>Excel</button>
+        <div className="hr-toolbar hr-no-print"><span>{t('Oy normasi')}: {doc.normHours} · {t('Daromad solig‘i')}: {doc.taxRate}% · {t('8 soatdan ortiq ish haqi, necha barobar')}: {fmtN(doc.overtimeRate,2)}</span><button className="btn" disabled={busy||!!error} onClick={()=>run(()=>exportReport())}>Excel</button>
           {pay&&doc.status==='draft'&&<button className="btn primary" disabled={busy||!!error||!doc.previousClosed||!payroll.length||emptyRows.length>0} onClick={()=>{const warn=unmarkedDays?t('Diqqat: {n} ta ish kuni tabelda belgilanmagan.',{n:unmarkedDays})+'\n\n':'';if(window.confirm(warn+t('Hisob tekshirildimi? Tasdiqlangach tabel va oylik tahrirlanmaydi.')))run(async()=>{await api(`/hr/months/${month}/approve`,{method:'POST',body:{version:doc.version}});await load();});}}>{t('Oylikni tasdiqlash')}</button>}
           {doc.status==='approved'&&['admin','rahbar'].includes(user?.role)&&<button className="btn" disabled={busy||!!error} onClick={reopenMonth}>{t('Qayta ochish')}</button>}
           {pay&&doc.status==='approved'&&<button className="btn primary" disabled={busy||!!error} onClick={()=>{if(window.confirm(t('Oy yopilgach to‘lovlar o‘zgarmaydi, qoldiq keyingi oyga o‘tadi. Davom etasizmi?')))run(async()=>{await api(`/hr/months/${month}/close`,{method:'POST',body:{version:doc.version}});await load();});}}>{t('Oyni yopish')}</button>}</div>
@@ -296,4 +299,4 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
     </div>}
   </section>;
 }
-const eventLabel={'employee.delete':'Xodim o‘chirildi','department.create':'Bo‘lim yaratildi','department.update':'Bo‘lim o‘zgardi','department.delete':'Bo‘lim o‘chirildi','employee.create':'Xodim qo‘shildi','employee.update':'Xodim kartochkasi o‘zgardi','rate.create':'Maosh belgilandi','rate.update':'Maosh o‘zgartirildi','month.create':'Hisob oyi ochildi','month.settings':'Oy sozlamalari o‘zgardi','attendance.save':'Tabel saqlandi','payroll.adjust':'Oylik qo‘shimchalari o‘zgardi','payroll.approve':'Oylik tasdiqlandi','payroll.reopen':'Oylik qayta ochildi','payroll.close':'Oy yopildi','payment.create':'To‘lov yozildi','payment.void':'To‘lov bekor qilindi','workforce.create':'Kadrlar yozuvi yaratildi','workforce.update':'Kadrlar yozuvi o‘zgardi','workforce.decision':'Kadrlar yozuvi holati o‘zgardi','workforce.apply':'Reja tabelga qo‘llandi','workforce.allowance':'Ta’til limiti o‘zgardi'};
+const eventLabel={'employee.delete':'Xodim o‘chirildi','department.create':'Bo‘lim yaratildi','department.update':'Bo‘lim o‘zgardi','department.delete':'Bo‘lim o‘chirildi','employee.create':'Xodim qo‘shildi','employee.update':'Xodim kartochkasi o‘zgardi','rate.create':'Maosh belgilandi','rate.update':'Maosh o‘zgartirildi','month.create':'Hisob oyi ochildi','month.settings':'Oy sozlamalari o‘zgardi','attendance.save':'Tabel saqlandi','attendance.face':'Tabel Face ID’dan to‘ldirildi','payroll.adjust':'Oylik qo‘shimchalari o‘zgardi','payroll.approve':'Oylik tasdiqlandi','payroll.reopen':'Oylik qayta ochildi','payroll.close':'Oy yopildi','payment.create':'To‘lov yozildi','payment.void':'To‘lov bekor qilindi','workforce.create':'Kadrlar yozuvi yaratildi','workforce.update':'Kadrlar yozuvi o‘zgardi','workforce.decision':'Kadrlar yozuvi holati o‘zgardi','workforce.apply':'Reja tabelga qo‘llandi','workforce.allowance':'Ta’til limiti o‘zgardi'};

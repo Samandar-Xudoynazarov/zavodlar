@@ -25,6 +25,7 @@ import pulse from "./routes/pulse.js";
 import materialInvoices from "./routes/material-invoices.js";
 import factoryImport from "./routes/factory-import.js";
 import notifications from "./routes/notifications.js";
+import { faceIngest } from "./routes/face-events.js";
 import telegramSettings, { telegramWebhook } from "./routes/telegram.js";
 
 const app = express();
@@ -79,6 +80,7 @@ app.use("/api", async (_req, _res, next) => {
 });
 
 app.use("/api/telegram/webhook", telegramWebhook);
+app.use("/api/face-events", faceIngest);
 
 const BAD_LOGIN = "Login yoki parol noto'g'ri";
 // mavjud bo'lmagan login uchun ham scrypt ishlatiladi — javob vaqtidan login borligini bilib bo'lmaydi
