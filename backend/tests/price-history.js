@@ -79,6 +79,10 @@ try {
  assert.equal((await call('/acct-reports/'+prev+'/versions/1','GET',undefined,users.other)).status,404,'boshqa zavod');
  console.log('PASS: har saqlash alohida versiya, jamilar serverda hisoblanadi');
 
+ const calcRep=await call('/acct-reports/'+now,'PUT',{date:now+'-03',rows:rows1,priceSource:'calc'},users.buxgalter);
+ assert.equal(calcRep.body.priceSource,'calc','oxirgi kalkulyatsiya manbasi saqlanadi');
+ assert.equal((await call('/acct-reports/'+now,'DELETE')).status,200);await q("DELETE FROM acct_report_versions WHERE factory_id=$1 AND month=$2",[f.id,now]);
+
  // --- oyni yopish: hisobot majburiy, muhr olinadi, yopilgan oy himoyalangan ---
  const fresh=(await call('/materials','POST',{name:'Qum',unit:'m³',group:'xomashyo',price:50})).body;
  assert.equal((await call('/materials/'+fresh.id,'PUT',{price:55,priceMonth:prev})).status,200);

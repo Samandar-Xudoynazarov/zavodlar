@@ -562,6 +562,8 @@ export const RU_EXTRA = {
   "Bu oy yopilgan: hisobotni o'zgartirib bo'lmaydi. Word faylni yuklab olish mumkin. To'g'rilash kerak bo'lsa, rahbar «Oyni yopish» bo'limida oyni sababi bilan qayta ochadi.": "Месяц закрыт: отчёт изменить нельзя. Файл Word можно скачать. Если нужна правка, руководитель открывает месяц заново в разделе «Закрытие месяца» с указанием причины.",
   "Narxlar": "Цены",
   "muhri": "— зафиксированы",
+  "Narxlar: oxirgi kalkulyatsiyadan": "Цены: из последней калькуляции",
+  "oxirgi kalkulyatsiya": "последняя калькуляция",
   "uchun kiritilgan narxlar (narx tarixidan)": "— введённые цены (из истории цен)",
   "Saqlangan hisobotdagi narxlar o'zgarmaydi. «Qaytadan to'ldirish» faqat sonlarni yangilaydi.": "Цены в сохранённом отчёте не меняются. «Заполнить заново» обновляет только количество.",
   "Hisobotni saqlang — keyin narxlar o'zgarsa ham bu oy hisoboti o'zgarmaydi.": "Сохраните отчёт — тогда изменение цен не повлияет на отчёт этого месяца.",

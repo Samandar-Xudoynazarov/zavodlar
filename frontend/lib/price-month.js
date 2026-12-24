@@ -16,6 +16,20 @@ export function monthCost(base, current) {
   return { mats, prods, settings, source: base?.source || "current", snapshotAt: base?.updatedAt || base?.snapshotAt || null, locked: !!base?.locked };
 }
 
+/** Oxirgi (hozirgi) kalkulyatsiya: «Kalkulyatsiya» bo'limi ko'rsatadigan narx, norma va andozalar. monthCost uchun base. */
+export const latestBase = (materials, products, settings) => ({
+  source: "calc", snapshotAt: null, materials: materials || [], products: products || [],
+  settings: { electrodePct: settings?.electrodePct, costSchemes: settings?.costSchemes || [] },
+});
+
+/**
+ * Material hisoboti qaysi narx bilan ishlaydi:
+ *  - oy yopilgan yoki muhri bor — o'sha oy narxlari;
+ *  - hali saqlanmagan (yoki avval oxirgi kalkulyatsiya bilan saqlangan) — oxirgi kalkulyatsiya;
+ *  - oldin oy narxi bilan saqlangan — o'sha oy narxlari (narx tarixi).
+ */
+export const usesLatest = ({ report, locked, source }) => !locked && source !== "snapshot" && (!report || report.priceSource === "calc");
+
 /** {materialId: narx} — hisobot qaysi narxlar bilan tuzilganini saqlash uchun */
 export const priceMap = (mats) => Object.fromEntries([...mats.values()].filter((m) => m?.id).map((m) => [m.id, +m.price || 0]));
 

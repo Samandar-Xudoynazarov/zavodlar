@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { useUser } from "@/lib/role";
 import { concreteVolume, consumption, costCard, fmt, fmtN, lsGet, lsSet, productLabel, today } from "@/lib/calc";
 import { OY, acctFileName, buildAcctDocx, deliverDocx, rowOther, totals } from "@/lib/acct-docx";
-import { monthCost, priceMap } from "@/lib/price-month";
+import { latestBase, monthCost, priceMap, usesLatest } from "@/lib/price-month";
 import Icon from "./Icon";
 import "./price-history.css";
 
@@ -17,7 +17,7 @@ const MONTH_UZ = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "a
 const monthName = (m) => (m ? `${MONTH_UZ[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : "");
 const dmy = (d) => { if (!d) return ""; const x = new Date(d); return isNaN(x) ? "" : x.toLocaleDateString("ru-RU"); };
 const dmyt = (d) => { if (!d) return ""; const x = new Date(d); return isNaN(x) ? "" : x.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); };
-const SOURCE = { snapshot: "muhr", history: "narx tarixi", manual: "qo'lda" };
+const SOURCE = { snapshot: "muhr", history: "narx tarixi", calc: "oxirgi kalkulyatsiya", manual: "qo'lda" };
 
 /** Hisobot odatda keyingi oyning boshida tayyorlanadi: oyning 1–10 kunlarida — o'tgan oy */
 function defaultMonth() {
@@ -48,7 +48,7 @@ export default function AcctTab({ data, notify, navigate }) {
   const [month, setMonth] = useState(() => lsGet("pto.acct.month", defaultMonth()));
   const [withBrak, setWithBrak] = useState(() => lsGet("pto.acct.brak", false));
   const [days, setDays] = useState(null);
-  const [base, setBase] = useState(null); // shu oy narxlari: muhr yoki narx tarixi (/finance/prices/:month)
+  const [base, setBase] = useState(null); // narxlar: oxirgi kalkulyatsiya (saqlanmagan oy), muhr yoki narx tarixi — lib/price-month → usesLatest
   const [versions, setVersions] = useState([]);
   const [locked, setLocked] = useState(false);
   const [openVer, setOpenVer] = useState(null); // ko'rilayotgan versiya
@@ -61,7 +61,7 @@ export default function AcctTab({ data, notify, navigate }) {
   const [formMonth, setFormMonth] = useState(null); // jadval qaysi oy uchun yuklangan
   const loadSeq = useRef(0);
   const canAcct = canAcctRole && !locked; // yopilgan oy — faqat ko'rish va yuklab olish
-  // shu oyning narxlari va kalkulyatsiyalari (yopilgan oy — muhrdan): hozirgi narx eski oy hisobotiga tushmaydi
+  // saqlanmagan oy — oxirgi kalkulyatsiyadan; saqlangan va yopilgan oy hisobotiga hozirgi narx tushmaydi
   const mc = useMemo(() => (base ? monthCost(base, data) : null), [base, data]);
   const prods = mc?.prods || data.prods;
   const mats = mc?.mats || data.mats;
@@ -101,8 +101,10 @@ export default function AcctTab({ data, notify, navigate }) {
     setOpenVer(null);
     setReason("");
     try {
-      const [d, a, b] = await Promise.all([api(`/days?month=${month}`), api(`/acct-reports/${month}`), api(`/finance/prices/${month}`)]);
+      // materiallar va mahsulotlar qayta o'qiladi: kalkulyatsiyani boshqa foydalanuvchi hozirgina o'zgartirgan bo'lishi mumkin
+      const [d, a, own, mt, pr, st] = await Promise.all([api(`/days?month=${month}`), api(`/acct-reports/${month}`), api(`/finance/prices/${month}`), api("/materials"), api("/products"), api("/settings")]);
       if (stale()) return;
+      const b = usesLatest({ report: a.report, locked: a.locked, source: own.source }) ? latestBase(mt, pr, st) : own;
       const m = monthCost(b, data);
       setFormMonth(month);
       setDays(d);
@@ -188,7 +190,7 @@ export default function AcctTab({ data, notify, navigate }) {
     setAddId("");
   };
   // C: saqlangan hisobotda faqat sonlar (soni, m³) yangilanadi — saqlangan narxlar o'zgarmaydi.
-  // Yangi qo'shilgan mahsulot narxi shu oy narxlaridan (muhr yoki narx tarixi) olinadi.
+  // Yangi qo'shilgan mahsulot narxi yuqoridagi manbadan (oxirgi kalkulyatsiya, muhr yoki narx tarixi) olinadi.
   const refill = () => {
     if (!computed) return;
     if (dirty || saved) {
@@ -206,7 +208,7 @@ export default function AcctTab({ data, notify, navigate }) {
       date: form.date,
       otherCosts: totals(rows).other,
       withBrak,
-      priceSource: mc?.source === "snapshot" ? "snapshot" : mc?.source === "history" ? "history" : "",
+      priceSource: ["snapshot", "history", "calc"].includes(mc?.source) ? mc.source : "",
       prices: mc ? priceMap(mc.mats) : {},
       reason: reason || (saved ? "Qo'lda tahrirlandi" : ""),
       director: form.director,
@@ -324,7 +326,7 @@ export default function AcctTab({ data, notify, navigate }) {
           <div className={"ph-seal" + (mc?.source === "snapshot" ? " on" : "")}>
             <span className="ph-seal-ico" aria-hidden="true">{mc?.source === "snapshot" ? "✓" : "…"}</span>
             <div className="grow">
-              <b>{mc?.source === "snapshot" ? `${tr("Narxlar")}: ${monthName(month)} ${tr("muhri")} (${dmy(mc.snapshotAt)} ${tr("holatiga")})` : `${tr("Narxlar")}: ${monthName(month)} ${tr("uchun kiritilgan narxlar (narx tarixidan)")}`}</b>
+              <b>{mc?.source === "snapshot" ? `${tr("Narxlar")}: ${monthName(month)} ${tr("muhri")} (${dmy(mc.snapshotAt)} ${tr("holatiga")})` : mc?.source === "calc" ? tr("Narxlar: oxirgi kalkulyatsiyadan") : `${tr("Narxlar")}: ${monthName(month)} ${tr("uchun kiritilgan narxlar (narx tarixidan)")}`}</b>
               <small>{saved ? tr("Saqlangan hisobotdagi narxlar o'zgarmaydi. «Qaytadan to'ldirish» faqat sonlarni yangilaydi.") : tr("Hisobotni saqlang — keyin narxlar o'zgarsa ham bu oy hisoboti o'zgarmaydi.")}</small>
             </div>
             {navigate && <button type="button" className="btn sm" onClick={() => navigate("finance-prices")}>{tr("Narx tarixi")}</button>}

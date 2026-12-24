@@ -67,7 +67,7 @@ r.put("/acct-reports/:month", async (req, res) => {
   if (b.prices && typeof b.prices === "object" && !Array.isArray(b.prices))
     for (const [k, v] of Object.entries(b.prices).slice(0, 3000)) if (isId(k) && Number.isFinite(+v) && +v >= 0) prices[k.toLowerCase()] = +v;
   const withBrak = b.withBrak === true;
-  const priceSource = ["snapshot", "history", "manual"].includes(b.priceSource) ? b.priceSource : "";
+  const priceSource = ["snapshot", "history", "calc", "manual"].includes(b.priceSource) ? b.priceSource : "";
   const reason = String(b.reason ?? "").trim().slice(0, 300);
   const t = acctTotals(list);
   const f = req.factoryId;
