@@ -696,6 +696,7 @@ tr.row-warn td{background:var(--signal-soft)}
 th.pick,td.pick{width:34px;padding-right:0!important;text-align:center}
 th.pick input,td.pick input{width:18px;height:18px;margin:0;cursor:pointer;accent-color:var(--accent)}
 .pick-bar{margin-top:-4px}
+.cost-doc-date{display:flex;align-items:center;gap:8px;white-space:nowrap}
 @media print{
   .cost-printing > :not(.cost-print){display:none!important}
   .cost-print table{width:100%;border-collapse:collapse}

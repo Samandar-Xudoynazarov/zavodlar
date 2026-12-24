@@ -70,7 +70,7 @@ function cardTable(p, mats) {
 }
 
 /** list: [{ p }] — tanlangan mahsulotlar (kalkulyatsiyasi borlari) */
-export function costPdfDefinition(list, { mats, settings }) {
+export function costPdfDefinition(list, { mats, settings, date = today() }) {
   const content = [];
   const sign = costSign(settings);
   const signatures = () => ({
@@ -95,7 +95,7 @@ export function costPdfDefinition(list, { mats, settings }) {
     content.push({
       stack: [
         sign.company ? { text: sign.company, bold: true, fontSize: 20, alignment: "center" } : null,
-        { text: costSignDate(today()), fontSize: 11, alignment: "right", margin: [0, 6, 0, 8] },
+        { text: costSignDate(date), fontSize: 11, alignment: "right", margin: [0, 6, 0, 8] },
         { text: "КАЛЬКУЛЯЦИЯ", bold: true, fontSize: 15, characterSpacing: 5, alignment: "center" },
         { text: `${show(p.name) || ""} ${p.code}`.trim(), bold: true, fontSize: 13, alignment: "center", margin: [0, 0, 0, 8] },
         cardTable(p, mats),
@@ -117,7 +117,7 @@ const safe = (s) => String(s || "").replace(/[\\/:*?"<>|]+/g, "_").replace(/\s+/
 
 export async function downloadCostPdf(list, ctx, { share = false } = {}) {
   const blob = await buildPlanPdf(costPdfDefinition(list, ctx), { letterhead: false });
-  const d = today();
+  const d = ctx.date || today();
   const name = list.length === 1 ? `Kalkulyatsiya_${safe(list[0].p.code)}_${d}.pdf` : `Kalkulyatsiya_kartalari_${d}.pdf`;
   return deliverPdf(blob, name, { share });
 }

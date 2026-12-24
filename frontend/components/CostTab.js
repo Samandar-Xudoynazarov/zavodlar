@@ -143,6 +143,9 @@ function CostWork({ data, onEdit, notify, onSchemesSaved, tabs }) {
   const [offerOpen, setOfferOpen] = useState(false);
   const [signOpen, setSignOpen] = useState(false);
   const sign = costSign(data.settings);
+  // hujjat tepasidagi sana: bo'sh — bugun. Saqlanmaydi, sahifa qayta ochilsa yana bugungi sana turadi
+  const [docDate, setDocDate] = useState("");
+  const signDate = docDate || today();
   const { mats } = data;
   // betonlar ro'yxat oxirida alohida guruh bo'lib turadi
   const products = useMemo(() => [...data.products, ...concreteCards(mats)], [data.products, mats]);
@@ -247,7 +250,7 @@ function CostWork({ data, onEdit, notify, onSchemesSaved, tabs }) {
     try {
       let r;
       if (kind === "pdf") {
-        r = await downloadCostPdf(list, { mats, settings: data.settings }, { share });
+        r = await downloadCostPdf(list, { mats, settings: data.settings, date: signDate }, { share });
       } else {
         const wb = await newWorkbook();
         buildCostWorkbook(wb, list, { mats, company: data.settings?.company });
@@ -362,7 +365,7 @@ function CostWork({ data, onEdit, notify, onSchemesSaved, tabs }) {
             cardTarget.map(({ p, c }) => (
               <div key={p.id} className={`print-card${c.items.length + c.prodRows.length + c.otherRows.length > 14 ? " dense" : ""}`}>
                 <div className="cost-company">{sign.company}</div>
-                <div className="cost-date">{costSignDate(today())}</div>
+                <div className="cost-date">{costSignDate(signDate)}</div>
                 <div className="cost-title">КАЛЬКУЛЯЦИЯ</div>
                 <h3>
                   {show(p.name)} {p.code}
@@ -446,6 +449,12 @@ function CostWork({ data, onEdit, notify, onSchemesSaved, tabs }) {
           <button className="btn sm" onClick={() => setPicked(new Set())}>
             {tr("Tanlovni tozalash")}
           </button>
+        )}
+        {!noMoney && (
+          <label className="cost-doc-date">
+            {tr("Hujjat sanasi")}
+            <input type="date" value={signDate} onChange={(e) => setDocDate(e.target.value)} />
+          </label>
         )}
       </div>
       <div className="split">
