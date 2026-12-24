@@ -24,6 +24,7 @@ const SETTINGS_OUT = (r) => ({
   opening: r.opening || { date: "", materials: {}, products: {} },
   calcTemplate: r.calcTemplate ?? null,
   costSchemes: r.costSchemes ?? null,
+  costSign: r.costSign || {},
   plan: r.plan,
   createdAt: r.createdAt,
   updatedAt: r.updatedAt,

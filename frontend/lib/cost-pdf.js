@@ -1,10 +1,12 @@
 /**
- * Kalkulyatsiya kartalari — PDF (A4). Ko'rinishi «Kartalarni chop etish» bilan bir xil:
- * yuqorida korxona, sarlavha va sana; har bir mahsulot alohida sahifada — nomi, guruhi/andozasi va kalkulyatsiya jadvali.
+ * Kalkulyatsiya kartalari — PDF (A4). Ko'rinishi «Kartalarni chop etish» bilan bir xil.
+ * Har bir mahsulot alohida sahifada va alohida imzolanadi: tepada «Тасдиқлайман» (direktor, sana),
+ * keyin nomi, guruhi/andozasi va kalkulyatsiya jadvali, tagida ПТО imzosi uchun joy.
  * pdfmake va shrift plan-pdf.js orqali (faqat tugma bosilganda) yuklanadi.
  */
 import { tr, show } from "./i18n";
-import { costCard, fmt, fmtDate, fmtN, schemeName, today } from "./calc";
+import { costCard, fmt, fmtN, schemeName, today } from "./calc";
+import { costSign, costSignDate } from "./cost-sign";
 import { buildPlanPdf, deliverPdf } from "./plan-pdf";
 
 const C = { ink: "#111111", muted: "#6B7280", line: "#999999", sum: "#F7F9FC", total: "#2C5FD4" };
@@ -60,26 +62,48 @@ function cardTable(p, mats) {
 }
 
 /** list: [{ p }] — tanlangan mahsulotlar (kalkulyatsiyasi borlari) */
-export function costPdfDefinition(list, { mats, schemes, company }) {
+export function costPdfDefinition(list, { mats, schemes, settings }) {
   const content = [];
-  list.forEach(({ p }, i) => {
-    if (i === 0) {
-      content.push({
-        stack: [
-          company ? { text: company, bold: true, fontSize: 11 } : null,
-          { text: tr("Kalkulyatsiya kartalari"), bold: true, fontSize: 11 },
-          { text: fmtDate(today()), color: C.muted, fontSize: 9 },
-        ].filter(Boolean),
+  const sign = costSign(settings);
+  const approval = () => ({
+    columns: [
+      { width: "*", text: "" },
+      {
+        width: 230,
         alignment: "center",
-        margin: [0, 0, 0, 10],
-      });
-    }
+        fontSize: 11,
+        lineHeight: 1.15,
+        stack: [
+          { text: "Тасдиқлайман", characterSpacing: 3 },
+          sign.company ? { text: sign.company } : null,
+          { text: sign.directorTitle },
+          { text: `______________  ${sign.director}`, margin: [0, 6, 0, 0] },
+          { text: costSignDate(today()), margin: [0, 8, 0, 0] },
+        ].filter(Boolean),
+      },
+    ],
+    margin: [0, 0, 0, 12],
+  });
+  const ptoSign = () => ({
+    unbreakable: true,
+    fontSize: 11.5,
+    margin: [20, 28, 20, 0],
+    columns: [
+      { width: "*", text: `${sign.ptoTitle}:` },
+      { width: "auto", text: "____________________", margin: [10, 0, 10, 0] },
+      { width: "*", text: sign.pto, alignment: "right" },
+    ],
+  });
+  list.forEach(({ p }, i) => {
     const sch = schemeName(p, schemes);
     content.push({
       stack: [
-        { text: `${show(p.name) || ""} ${p.code}`.trim(), bold: true, fontSize: 14 },
-        { text: `${show(p.group) || ""}${sch ? ` · ${tr("andoza")}: ${sch}` : ""}`, color: C.muted, fontSize: 9, margin: [0, 1, 0, 6] },
+        approval(),
+        { text: "КАЛЬКУЛЯЦИЯ", bold: true, fontSize: 15, characterSpacing: 5, alignment: "center" },
+        { text: `${show(p.name) || ""} ${p.code}`.trim(), bold: true, fontSize: 13, alignment: "center" },
+        { text: `${show(p.group) || ""}${sch ? ` · ${tr("andoza")}: ${sch}` : ""}`, color: C.muted, fontSize: 9, alignment: "center", margin: [0, 1, 0, 6] },
         cardTable(p, mats),
+        ptoSign(),
       ],
       pageBreak: i > 0 ? "before" : undefined,
     });

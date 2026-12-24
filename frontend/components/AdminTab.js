@@ -29,14 +29,14 @@ const FIELD = {
   vat: "QQS, %", status: "holat", deadline: "muddat", date: "sana", electrodePct: "elektrod, %", company: "korxona",
   signers: "imzolar", opening: "Boshlang'ich qoldiq", role: "rol", active: "faol", username: "login", password: "parol",
   mustChangePassword: "parolni almashtirishi kerak", value: "qiymat", type: "turi", sort: "tartib", no: "№", notes: "izohlar",
-  calcTemplate: "kalkulyatsiya andozasi", minQty: "minimal qoldiq", archived: "arxivda", kind: "turi",
+  calcTemplate: "kalkulyatsiya andozasi", costSign: "kalkulyatsiya imzolari", minQty: "minimal qoldiq", archived: "arxivda", kind: "turi",
   departmentId: "bo'lim / sex", vehicleId: "texnika", person: "mas'ul shaxs", supplier: "yetkazib beruvchi", docNumber: "nakladnoy",
 };
 const ENTITY = {
   factoryImport: "JSON import",
   day: "Kunlik hisobot", material: "Material", product: "Mahsulot", order: "Buyurtma", settings: "Sozlamalar", user: "Foydalanuvchi", backup: "Zaxira nusxa",
   movement: "Ombor harakati", target: "Sex / texnika", acct: "Material hisoboti",
-  inventory: "Inventarizatsiya", mplan: "Tasdiqlangan reja", productMove: "Tayyor mahsulot (brak / marka)", supplier: "Ta'minotchi", vehicleLog: "Texnika jurnali", factory: "Zavod",
+  inventory: "Inventarizatsiya", mplan: "Tasdiqlangan reja", costSigned: "Imzolangan kalkulyatsiya", productMove: "Tayyor mahsulot (brak / marka)", supplier: "Ta'minotchi", vehicleLog: "Texnika jurnali", factory: "Zavod",
 };
 const ACTION = {
   create: ["Qo'shildi", "st-tayyor"],

@@ -23,6 +23,7 @@ export const FILE_COLUMNS = {
   hr_company_files: "content_base64",
   hr_timesheet_files: "content_base64",
   hr_employee_files: "content_base64",
+  cost_signed_files: "content_base64",
 };
 export const SIGNED_PDF_TABLE = "hr_employment_docs";
 

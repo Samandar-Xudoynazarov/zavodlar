@@ -14,6 +14,9 @@ import { useNoMoney, stripMoneySheets } from "@/lib/money";
 import { newWorkbook, deliver } from "@/lib/excel";
 import { buildCostWorkbook } from "@/lib/cost-excel";
 import { downloadCostPdf } from "@/lib/cost-pdf";
+import { costSign, costSignDate } from "@/lib/cost-sign";
+import CostSignDialog from "./CostSignDialog";
+import CostSignedArchive from "./CostSignedArchive";
 
 const typeHint = (r, card) => {
   if (r.type === "m3") return `${fmt(r.value)} × ${fmtN(card.V, 3)} m³`;
@@ -108,10 +111,34 @@ export function CostCard({ product, mats }) {
   );
 }
 
-export default function CostTab({ data, onEdit, notify, onSchemesSaved }) {
+/** Kalkulyatsiya bo'limi: hisob-kitob va imzolangan nusxalar arxivi */
+export default function CostTab(props) {
+  const noMoney = useNoMoney();
+  const [view, setView] = useState("calc");
+  if (noMoney) return <CostWork {...props} />;
+  const tabs = (
+    <div className="chips no-print" role="group" aria-label={tr("Kalkulyatsiya")}>
+      {[["calc", "Kalkulyatsiya"], ["signed", "Imzolangan nusxalar"]].map(([k, l]) => (
+        <button key={k} type="button" className="chip" aria-pressed={view === k} onClick={() => setView(k)}>{tr(l)}</button>
+      ))}
+    </div>
+  );
+  if (view === "calc") return <CostWork {...props} tabs={tabs} />;
+  return (
+    <section className="sheet">
+      {tabs}
+      <h2>{tr("Imzolangan kalkulyatsiyalar")}</h2>
+      <CostSignedArchive notify={props.notify} />
+    </section>
+  );
+}
+
+function CostWork({ data, onEdit, notify, onSchemesSaved, tabs }) {
   const { canEdit } = useUser();
   const [schemesOpen, setSchemesOpen] = useState(false);
   const [offerOpen, setOfferOpen] = useState(false);
+  const [signOpen, setSignOpen] = useState(false);
+  const sign = costSign(data.settings);
   const { products, mats } = data;
   const [sel, setSel] = useState(() => lsGet("pto.costSel", products[0]?.id));
   const [q, setQ] = useState("");
@@ -214,7 +241,7 @@ export default function CostTab({ data, onEdit, notify, onSchemesSaved }) {
     try {
       let r;
       if (kind === "pdf") {
-        r = await downloadCostPdf(list, { mats, schemes: data.schemes, company: data.settings?.company }, { share });
+        r = await downloadCostPdf(list, { mats, schemes: data.schemes, settings: data.settings }, { share });
       } else {
         const wb = await newWorkbook();
         buildCostWorkbook(wb, list, { mats, company: data.settings?.company });
@@ -291,11 +318,13 @@ export default function CostTab({ data, onEdit, notify, onSchemesSaved }) {
     <section className={`sheet${printMode ? ` cost-printing cost-print-${printMode}` : ""}`}>
       {printMode && (
         <div className="print-only cost-print">
-          <div className="print-head">
-            {data.settings?.company && <div className="strong">{data.settings.company}</div>}
-            <div className="strong">{printMode === "list" ? tr("Mahsulotlar narxlari (kalkulyatsiya bo'yicha)") : tr("Kalkulyatsiya kartalari")}</div>
-            <div className="hint">{fmtDate(today())}</div>
-          </div>
+          {printMode === "list" && (
+            <div className="print-head">
+              {data.settings?.company && <div className="strong">{data.settings.company}</div>}
+              <div className="strong">{tr("Mahsulotlar narxlari (kalkulyatsiya bo'yicha)")}</div>
+              <div className="hint">{fmtDate(today())}</div>
+            </div>
+          )}
           {printMode === "list" ? (
             <table>
               <thead>
@@ -326,6 +355,14 @@ export default function CostTab({ data, onEdit, notify, onSchemesSaved }) {
           ) : (
             cardTarget.map(({ p }) => (
               <div key={p.id} className="print-card">
+                <div className="cost-approve">
+                  <div className="sp">Тасдиқлайман</div>
+                  <div>{sign.company}</div>
+                  <div>{sign.directorTitle}</div>
+                  <div className="ln">______________ {sign.director}</div>
+                  <div className="ln">{costSignDate(today())}</div>
+                </div>
+                <div className="cost-title">КАЛЬКУЛЯЦИЯ</div>
                 <h3>
                   {show(p.name)} {p.code}
                 </h3>
@@ -334,12 +371,19 @@ export default function CostTab({ data, onEdit, notify, onSchemesSaved }) {
                   {schemeName(p, data.schemes) ? ` · ${tr("andoza")}: ${schemeName(p, data.schemes)}` : ""}
                 </p>
                 <CostCard product={p} mats={mats} />
+                <div className="cost-pto">
+                  <span>{sign.ptoTitle}:</span>
+                  <span>____________________</span>
+                  <span>{sign.pto}</span>
+                </div>
               </div>
             ))
           )}
         </div>
       )}
       <SchemesEditor open={schemesOpen} onClose={() => setSchemesOpen(false)} data={data} notify={notify} onSaved={onSchemesSaved} />
+      <CostSignDialog open={signOpen} onClose={() => setSignOpen(false)} settings={data.settings} notify={notify} onSaved={onSchemesSaved} />
+      {tabs}
       <OfferDialog open={offerOpen} onClose={() => setOfferOpen(false)} data={data} notify={notify} />
       <div className="bar">
         <div className="l">
@@ -350,6 +394,11 @@ export default function CostTab({ data, onEdit, notify, onSchemesSaved }) {
           {canEdit && (
             <button className="btn" onClick={() => setSchemesOpen(true)}>
               {tr("Xarajat andozalari")}
+            </button>
+          )}
+          {canEdit && !noMoney && (
+            <button className="btn" onClick={() => setSignOpen(true)}>
+              {tr("Imzolar")}
             </button>
           )}
           <button className="btn primary" onClick={() => setOfferOpen(true)}>{tr("Tijorat taklifi (Word)")}</button>

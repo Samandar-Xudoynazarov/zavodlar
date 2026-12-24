@@ -14,6 +14,7 @@ import { notFound } from "./common.js";
 import catalog from "./routes/catalog.js";
 import production from "./routes/production.js";
 import store from "./routes/store.js";
+import costSigned from "./routes/cost-signed.js";
 import overview from "./routes/overview.js";
 import reports from "./routes/reports.js";
 import hr from "./routes/hr.js";
@@ -417,6 +418,7 @@ app.get("/api/backup", adminOnly, async (req, res) => {
 
 /* ---------- bo'limlar ---------- */
 app.use("/api", catalog);
+app.use("/api", costSigned);
 app.use("/api", production);
 app.use("/api", store);
 app.use("/api", overview);

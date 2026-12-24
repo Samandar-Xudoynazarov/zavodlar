@@ -212,6 +212,11 @@ r.put("/settings", async (req, res) => {
     s.plan = planConfig({ ...(s.plan || {}), ...b.plan, holidays: [...new Set(holidays)].sort().slice(-400) });
   }
   if (Array.isArray(b.signers)) s.signers = b.signers.map((x) => String(x).slice(0, 120)).slice(0, 6);
+  // Kalkulyatsiya PDF imzolari: bo'sh maydon — zavod rekvizitlaridan olinadi
+  if (b.costSign !== undefined) {
+    if (!b.costSign || typeof b.costSign !== "object" || Array.isArray(b.costSign)) return res.status(400).json({ error: "Kalkulyatsiya imzolari noto'g'ri" });
+    s.costSign = Object.fromEntries(["company", "directorTitle", "director", "ptoTitle", "pto"].map((k) => [k, String(b.costSign[k] ?? "").trim().slice(0, 120)]).filter(([, v]) => v));
+  }
   if (b.costSchemes !== undefined) {
     if (!Array.isArray(b.costSchemes) || b.costSchemes.length > 20) return res.status(400).json({ error: "Andozalar ro'yxati noto'g'ri" });
     const out = [];
@@ -250,8 +255,8 @@ r.put("/settings", async (req, res) => {
     };
   }
   await q(
-    `UPDATE settings SET electrode_pct = $2, company = COALESCE($3, company), signers = $4, opening = $5, calc_template = $6, cost_schemes = $7, plan = $8, updated_at = now() WHERE factory_id = $1`,
-    [req.factoryId, s.electrodePct, company, JSON.stringify(s.signers), JSON.stringify(s.opening), s.calcTemplate === null ? null : JSON.stringify(s.calcTemplate), s.costSchemes === null ? null : JSON.stringify(s.costSchemes), JSON.stringify(s.plan)]
+    `UPDATE settings SET electrode_pct = $2, company = COALESCE($3, company), signers = $4, opening = $5, calc_template = $6, cost_schemes = $7, plan = $8, cost_sign = $9, updated_at = now() WHERE factory_id = $1`,
+    [req.factoryId, s.electrodePct, company, JSON.stringify(s.signers), JSON.stringify(s.opening), s.calcTemplate === null ? null : JSON.stringify(s.calcTemplate), s.costSchemes === null ? null : JSON.stringify(s.costSchemes), JSON.stringify(s.plan), JSON.stringify(s.costSign)]
   );
   const after = await getSettings(req.factoryId);
   await audit(req, { action: "update", entity: "settings", entityId: "main", label: "Sozlamalar", before, after });
