@@ -6,7 +6,7 @@ import ExportMenu from "./ExportMenu";
 import { exportSheets, fileDate } from "@/lib/xlsx-export";
 import { useUser } from "@/lib/role";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ROW_TYPES, costCard, fmt, fmtDate, fmtN, lsGet, lsSet, schemeName, today } from "@/lib/calc";
+import { ROW_TYPES, concreteCards, costCard, fmt, fmtDate, fmtN, lsGet, lsSet, today } from "@/lib/calc";
 import SchemesEditor from "./SchemesEditor";
 import OfferDialog from "./OfferDialog";
 import Icon from "./Icon";
@@ -14,7 +14,7 @@ import { useNoMoney, stripMoneySheets } from "@/lib/money";
 import { newWorkbook, deliver } from "@/lib/excel";
 import { buildCostWorkbook } from "@/lib/cost-excel";
 import { downloadCostPdf } from "@/lib/cost-pdf";
-import { costSign, costSignDate } from "@/lib/cost-sign";
+import { costSign, costSignDate, signLines } from "@/lib/cost-sign";
 import CostSignDialog from "./CostSignDialog";
 import CostSignedArchive from "./CostSignedArchive";
 
@@ -49,10 +49,12 @@ export function CostCard({ product, mats }) {
               <td className="n">{fmt(it.sum)}</td>
             </tr>
           ))}
-          <tr className="sum">
-            <td colSpan={4}>Итого СС. материалов</td>
+          <tr className={product.concrete ? "total" : "sum"}>
+            <td colSpan={4}>{product.concrete ? "Итого СС. материалов, 1 м³" : "Итого СС. материалов"}</td>
             <td className="n">{fmt(c.materials)}</td>
           </tr>
+          {!product.concrete && (
+          <>
           {c.prodRows.map((r, i) => (
             <tr key={`p${i}`}>
               <td>{show(r.name)}</td>
@@ -105,6 +107,8 @@ export function CostCard({ product, mats }) {
             <td colSpan={4}>Цена с НДС</td>
             <td className="n">{fmt(c.final)}</td>
           </tr>
+          </>
+          )}
         </tbody>
       </table>
     </div>
@@ -139,7 +143,9 @@ function CostWork({ data, onEdit, notify, onSchemesSaved, tabs }) {
   const [offerOpen, setOfferOpen] = useState(false);
   const [signOpen, setSignOpen] = useState(false);
   const sign = costSign(data.settings);
-  const { products, mats } = data;
+  const { mats } = data;
+  // betonlar ro'yxat oxirida alohida guruh bo'lib turadi
+  const products = useMemo(() => [...data.products, ...concreteCards(mats)], [data.products, mats]);
   const [sel, setSel] = useState(() => lsGet("pto.costSel", products[0]?.id));
   const [q, setQ] = useState("");
   // guruhlar — «Katalog»dagi kabi (mahsulotning «Guruh» maydoni bo'yicha)
@@ -214,9 +220,9 @@ function CostWork({ data, onEdit, notify, onSchemesSaved, tabs }) {
                   ],
                   rows: target.map(({ p, c, has }) => ({
                     code: p.code, name: p.name, group: p.group,
-                    v: has ? Math.round(c.V * 1000) / 1000 : null,
+                    v: has && !p.concrete ? Math.round(c.V * 1000) / 1000 : null,
                     mat: has ? Math.round(c.materials) : null, ss: has ? Math.round(c.itogo) : null,
-                    novat: has ? Math.round(c.noVat) : null, final: has ? Math.round(c.final) : null,
+                    novat: has && !p.concrete ? Math.round(c.noVat) : null, final: has && !p.concrete ? Math.round(c.final) : null,
                     _cell: has ? { final: "bold" } : { name: "warn" },
                   })),
                   notes: [tr("Narx bo'sh bo'lsa — kalkulyatsiya kiritilmagan.")],
@@ -241,7 +247,7 @@ function CostWork({ data, onEdit, notify, onSchemesSaved, tabs }) {
     try {
       let r;
       if (kind === "pdf") {
-        r = await downloadCostPdf(list, { mats, schemes: data.schemes, settings: data.settings }, { share });
+        r = await downloadCostPdf(list, { mats, settings: data.settings }, { share });
       } else {
         const wb = await newWorkbook();
         buildCostWorkbook(wb, list, { mats, company: data.settings?.company });
@@ -290,10 +296,10 @@ function CostWork({ data, onEdit, notify, onSchemesSaved, tabs }) {
                 </h3>
                 <p className="hint">
                   {show(cur.p.group)}
-                  {schemeName(cur.p, data.schemes) ? ` · ${tr("andoza")}: ${schemeName(cur.p, data.schemes)}` : ` · ${tr("xarajatlar alohida")}`}
+                  {cur.p.concrete ? ` · ${tr("retsept Materiallar bo'limida tahrirlanadi")}` : ""}
                 </p>
               </div>
-              {canEdit && (
+              {canEdit && !cur.p.concrete && (
                 <button className="btn no-print" onClick={() => { setSheet(false); onEdit(cur.p); }}>{tr("Tahrirlash")}</button>
               )}
             </div>
@@ -344,37 +350,30 @@ function CostWork({ data, onEdit, notify, onSchemesSaved, tabs }) {
                     <td>{i + 1}</td>
                     <td>{p.code}</td>
                     <td>{show(p.name)}</td>
-                    <td className="n">{has ? fmtN(c.V, 3) : ""}</td>
+                    <td className="n">{has && !p.concrete ? fmtN(c.V, 3) : ""}</td>
                     <td className="n">{has ? fmt(c.itogo) : "—"}</td>
-                    <td className="n">{has ? fmt(c.noVat) : "—"}</td>
-                    <td className="n strong">{has ? fmt(c.final) : "—"}</td>
+                    <td className="n">{has && !p.concrete ? fmt(c.noVat) : "—"}</td>
+                    <td className="n strong">{has && !p.concrete ? fmt(c.final) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           ) : (
-            cardTarget.map(({ p }) => (
-              <div key={p.id} className="print-card">
-                <div className="cost-approve">
-                  <div className="sp">Тасдиқлайман</div>
-                  <div>{sign.company}</div>
-                  <div>{sign.directorTitle}</div>
-                  <div className="ln">______________ {sign.director}</div>
-                  <div className="ln">{costSignDate(today())}</div>
-                </div>
+            cardTarget.map(({ p, c }) => (
+              <div key={p.id} className={`print-card${c.items.length + c.prodRows.length + c.otherRows.length > 14 ? " dense" : ""}`}>
+                <div className="cost-company">{sign.company}</div>
+                <div className="cost-date">{costSignDate(today())}</div>
                 <div className="cost-title">КАЛЬКУЛЯЦИЯ</div>
                 <h3>
                   {show(p.name)} {p.code}
                 </h3>
-                <p className="hint">
-                  {show(p.group)}
-                  {schemeName(p, data.schemes) ? ` · ${tr("andoza")}: ${schemeName(p, data.schemes)}` : ""}
-                </p>
                 <CostCard product={p} mats={mats} />
-                <div className="cost-pto">
-                  <span>{sign.ptoTitle}:</span>
-                  <span>____________________</span>
-                  <span>{sign.pto}</span>
+                <div className="cost-signs">
+                  <b>Тасдиқлайди:</b>
+                  {signLines(sign).map(([title, name], i) => (
+                    <div key={i}><span>{title}</span><span>{name}</span><i /></div>
+                  ))}
+                  <div className="stamp">М.Ў.</div>
                 </div>
               </div>
             ))
@@ -481,9 +480,9 @@ function CostWork({ data, onEdit, notify, onSchemesSaved, tabs }) {
                       <span className="code">{p.code}</span>
                       <span className="sub">{show(p.name)}</span>
                     </td>
-                    <td className="n">{has ? fmtN(c.V, 3) : ""}</td>
+                    <td className="n">{has && !p.concrete ? fmtN(c.V, 3) : ""}</td>
                     <td className="n">{has ? fmt(c.itogo) : "—"}</td>
-                    <td className="n strong">{has ? fmt(c.final) : "—"}</td>
+                    <td className="n strong">{has && !p.concrete ? fmt(c.final) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

@@ -219,6 +219,15 @@ export function costCard(product, mats) {
 }
 
 /**
+ * Betonlar kalkulyatsiyada mahsulot kabi ko'rinadi: 1 m³ uchun retsept (Materiallar bo'limida tahrirlanadi).
+ * Ish haqi, marja va QQS yo'q — faqat material tannarxi, u mahsulot kalkulyatsiyasidagi beton narxiga teng.
+ */
+export const concreteCards = (mats) =>
+  [...mats.values()]
+    .filter((m) => m.group === "beton")
+    .map((m) => ({ id: `beton-${m.id}`, concrete: m.id, code: m.name, name: "", group: "Бетон", calc: { items: m.recipe || [] } }));
+
+/**
  * Tahrirlash oynasi uchun kalkulyatsiyani to'liq shaklga keltiradi.
  * Shartnomadan «katalogga qo'shish» orqali yaratilgan mahsulotda (PTO hisobini kutmoqda) calc = {} bo'ladi —
  * items/prodRows/otherRows massivlari yo'q. Bo'sh bo'lsa yangi mahsulotdek andozadan to'ldiriladi,

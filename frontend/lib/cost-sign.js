@@ -1,5 +1,6 @@
 /**
- * Kalkulyatsiya imzolari: tepada «Тасдиқлайман» (direktor), tagida ПТО. Rasmiy hujjat — har doim o'zbekcha kirillda.
+ * Kalkulyatsiya blanki: tepada korxona nomi va sana, tagida «Тасдиқлайди» — ПТО, bosh buxgalter, direktor va muhr joyi.
+ * Rasmiy hujjat — har doim o'zbekcha kirillda.
  * Bo'sh qoldirilgan maydon zavod rekvizitlaridan (Boshqaruv) va hisobot imzo qo'yuvchilaridan olinadi,
  * shuning uchun direktor rekvizitlarda almashsa, PDF ham o'zi yangilanadi.
  */
@@ -21,9 +22,9 @@ export function shortName(full) {
   return `${first.charAt(0).toUpperCase()}. ${cap(words[i])}`;
 }
 
-/** Hisobot imzo qo'yuvchilaridan ПТО: «Инженер ПТО Худойназаров С.» → «С. Худойназаров» */
-function ptoFrom(signers) {
-  const line = (signers || []).find((s) => /ПТО|PTO|ИЧТБ/i.test(s)) || "";
+/** Hisobot imzo qo'yuvchilaridan: «Инженер ПТО Худойназаров С.» → «С. Худойназаров» */
+function signerFrom(signers, role) {
+  const line = (signers || []).find((s) => role.test(s)) || "";
   const m = line.match(/(\S+)\s+(\S)\.(?:\s*\S\.)?\s*$/) || null;
   if (m) return `${toCyr(m[2])}. ${toCyr(m[1])}`;
   const r = line.match(/(\S)\.\s*(?:\S\.\s*)?(\S{3,})\s*$/);
@@ -34,14 +35,14 @@ function ptoFrom(signers) {
 export function costSignDefaults(settings) {
   const p = settings?.documentProfile || {};
   const company = String(p.company || settings?.company || "").replace(/["«»“”]/g, "").trim();
-  const form = String(p.legalForm || "").trim();
-  const title = cyr(p.directorTitle || "direktor");
   return {
-    company: company ? `"${cap(cyr(company))}"` : "",
-    directorTitle: `${/^(mchj|мчж)$/i.test(form) ? "МЧЖ" : cyr(form)} ${title === "директор" ? "директори" : title}`.trim(),
-    director: shortName(p.director),
+    company: cyr(company).toUpperCase(),
     ptoTitle: "ПТО муҳандиси",
-    pto: ptoFrom(settings?.signers),
+    pto: signerFrom(settings?.signers, /ПТО|PTO|ИЧТБ/i),
+    accTitle: "Бош бухгалтер",
+    acc: signerFrom(settings?.signers, /бу[хғ]?г?алтер|bux?g'?alter/i),
+    directorTitle: cap(cyr(p.directorTitle || "direktor")),
+    director: shortName(p.director),
   };
 }
 
@@ -50,6 +51,9 @@ export function costSign(settings) {
   const own = settings?.costSign || {};
   return Object.fromEntries(Object.keys(d).map((k) => [k, own[k] || d[k]]));
 }
+
+/** Imzo qatorlari, hujjatdagi tartibda: [lavozim, ism]. Direktor oxirida — tagida muhr joyi */
+export const signLines = (s) => [[s.ptoTitle, s.pto], [s.accTitle, s.acc], [s.directorTitle, s.director]];
 
 const MONTHS = ["январ", "феврал", "март", "апрел", "май", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр"];
 /** "2026-12-24" → «"24" декабр 2026 й.» */

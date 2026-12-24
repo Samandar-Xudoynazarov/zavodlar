@@ -215,7 +215,7 @@ r.put("/settings", async (req, res) => {
   // Kalkulyatsiya PDF imzolari: bo'sh maydon — zavod rekvizitlaridan olinadi
   if (b.costSign !== undefined) {
     if (!b.costSign || typeof b.costSign !== "object" || Array.isArray(b.costSign)) return res.status(400).json({ error: "Kalkulyatsiya imzolari noto'g'ri" });
-    s.costSign = Object.fromEntries(["company", "directorTitle", "director", "ptoTitle", "pto"].map((k) => [k, String(b.costSign[k] ?? "").trim().slice(0, 120)]).filter(([, v]) => v));
+    s.costSign = Object.fromEntries(["company", "directorTitle", "director", "ptoTitle", "pto", "accTitle", "acc"].map((k) => [k, String(b.costSign[k] ?? "").trim().slice(0, 120)]).filter(([, v]) => v));
   }
   if (b.costSchemes !== undefined) {
     if (!Array.isArray(b.costSchemes) || b.costSchemes.length > 20) return res.status(400).json({ error: "Andozalar ro'yxati noto'g'ri" });

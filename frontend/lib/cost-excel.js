@@ -73,7 +73,10 @@ export function buildCostWorkbook(wb, list, { mats, company }) {
     }
     return name;
   };
-  const cards = list.map(({ p }) => {
+  // betonlar — alohida varaq (retsept), mahsulot varag'i va marja qatorlarisiz
+  const concretes = list.filter(({ p }) => p.concrete).map(({ p }) => p.concrete);
+  concretes.forEach((id) => addMat(id, mats.get(id)));
+  const cards = list.filter(({ p }) => !p.concrete).map(({ p }) => {
     const c = costCard(p, mats);
     c.items.forEach((it) => addMat(it.materialId, it.m));
     return { p, c };
@@ -279,6 +282,16 @@ export function buildCostWorkbook(wb, list, { mats, company }) {
     style(svod.getCell(row, 15), { wrap: true }).value = range
       ? { formula: `IF(COUNTIF(${range},0)+COUNTIF(${range},"")>0,"Нет цены у материалов; ","")`, result: missing ? "Нет цены у материалов; " : "" }
       : "Нет материалов; ";
+  });
+  concretes.filter((id) => betonSheets.has(id)).forEach((id, i) => {
+    const row = 4 + cards.length + i;
+    const b = betonSheets.get(id);
+    for (let col = 3; col <= 15; col++) style(svod.getCell(row, col));
+    style(svod.getCell(row, 3), { align: "center" }).value = cards.length + i + 1;
+    style(svod.getCell(row, 4), { color: "FF0563C1", underline: true }).value = { formula: `HYPERLINK("#${q(b.name)}!A1","${b.name.replace(/"/g, '""')}")`, result: b.name };
+    svod.getCell(row, 5).value = b.m.name;
+    svod.getCell(row, 6).value = "Бетон";
+    style(svod.getCell(row, 7), { num: true, fmt: ACC }).value = F(betonTotalRef.get(id), priceOf(b.m, mats));
   });
   svod.pageSetup = { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
   svod.views = [{ state: "frozen", ySplit: 3, xSplit: 0, showGridLines: true }];
