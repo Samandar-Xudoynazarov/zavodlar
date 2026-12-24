@@ -47,6 +47,9 @@ try{
  const get=async(p,h={})=>{const r=await fetch(base+'/api'+p,{headers:{Authorization:'Bearer '+issueToken(admin),'X-Factory':f.id,...h}});return{status:r.status,body:await r.json()};};
  const view=async()=>(await get('/hr/face-events?date='+day)).body.people,by=(l,n)=>l.find(p=>p.personNo===n);
  let d=await view();assert.equal(d.length,3);assert.equal(by(d,'7').name,'Yetti');assert.equal(by(d,'7').status,'one');assert.equal(by(d,'12').passes,2);assert.equal(by(d,'12').name,'Худойназаров Самандар Алижон ўғли','name wins over an unrelated equal number');assert.equal(by(d,'12').status,'waiting');assert.equal(by(d,'55').status,'unknown','ambiguous name must not be guessed');
+ // Kelganda ketma-ket ikki marta tanilgan odamning ketgan vaqti bo'sh turadi
+ assert.equal(by(d,'7').lastAt,null);await fetch(base+'/api/face-events',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({factory:'face-test',device:'test',events:[{serialNo:890,time:at(day,'00:10:20'),personNo:'7',personName:names[7],method:75}]})});
+ d=await view();assert.equal(by(d,'7').passes,2);assert.equal(by(d,'7').lastAt,null,'a repeated scan is not a departure');assert.equal(by(d,'7').status,'one');assert.ok(by(d,'12').lastAt);
  // Tabel: oy ochilgach to'ladi, qo'lda o'zgartirilganiga tegilmaydi
  const month=day.slice(0,7),n=String(+day.slice(8)),emp=by(d,'12').employeeId,yetti=by(d,'7').employeeId;
  const cell=async(id=emp)=>(await one('SELECT attendance FROM hr_months WHERE factory_id=$1 AND month=$2',[f.id,month])).attendance[id]?.[n];

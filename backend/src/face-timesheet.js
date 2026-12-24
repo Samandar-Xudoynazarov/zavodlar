@@ -26,10 +26,12 @@ export function workedHours(first, last, department) {
  * Kun holati: ok — hisoblandi, one — ketgani (yoki kelgani) yo'q, night — tungi smenaga o'xshaydi.
  * Tungi smenada ertalabki o'tish ketish, kechqurungisi kelish bo'ladi: ularni kunduzgi kun deb hisoblab bo'lmaydi.
  */
+// Odam eshik oldida ketma-ket ikki-uch marta tanilishi mumkin: bir soat ichidagi takror o'tish ketish emas
+export const hasLeft = (d) => d.last - d.first >= HOUR;
 export function dayState(d, before) {
   const eveningIn = before && (before.state === 'night' || (before.state === 'one' && localHour(before.first) >= 16));
-  if (eveningIn && localHour(d.first) < 12) return localHour(d.last) >= 16 || d.last - d.first < HOUR ? 'night' : 'one';
-  if (d.last - d.first < HOUR) return 'one';
+  if (eveningIn && localHour(d.first) < 12) return localHour(d.last) >= 16 || !hasLeft(d) ? 'night' : 'one';
+  if (!hasLeft(d)) return 'one';
   return d.last - d.first > 16 * HOUR ? 'night' : 'ok';
 }
 const nextDate = (d, n = 1) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);

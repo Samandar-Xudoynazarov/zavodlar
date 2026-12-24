@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { one, q, rows } from '../db.js';
 import { ValidationError, validDate } from '../valid.js';
 import { today } from '../payroll.js';
-import { faceDays, fillTimesheet, sameDay } from '../face-timesheet.js';
+import { faceDays, fillTimesheet, hasLeft, sameDay } from '../face-timesheet.js';
 
 // Ofisdagi dastur (face-id/agent.mjs) FACE_ID_TOKEN bilan yozadi. Token o'rnatilmagan bo'lsa, qabul qilish o'chiq.
 const hash = (v) => createHash('sha256').update(String(v)).digest();
@@ -62,7 +62,7 @@ r.get('/face-events', async (req, res) => {
   const people = (await faceDays(f, date, date, employees)).map(({ employee: e, ...d }) => {
     const cell = e && month?.attendance[e.id]?.[day], mine = e && written.get(e.id);
     const status = !e ? 'unknown' : mine !== undefined ? (sameDay(cell, mine) ? 'filled' : 'manual') : cell?.status ? 'manual' : date >= today() ? 'today' : d.state === 'ok' ? 'waiting' : d.state;
-    return { personNo: d.personNo, name: e?.name || d.personName, employeeId: e?.id || null, firstAt: d.first, lastAt: d.passes > 1 ? d.last : null, passes: d.passes, hours: d.hours, status };
+    return { personNo: d.personNo, name: e?.name || d.personName, employeeId: e?.id || null, firstAt: d.first, lastAt: hasLeft(d) ? d.last : null, passes: d.passes, hours: d.hours, status };
   });
   res.json({ date, enabled, people });
 });
