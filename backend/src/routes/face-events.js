@@ -1,9 +1,10 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { one, q, rows, tx } from '../db.js';
-import { ValidationError, validDate } from '../valid.js';
+import { isId, ValidationError, validDate } from '../valid.js';
 import { TIME_ROLES, today } from '../payroll.js';
-import { faceDays, fillTimesheet, hasLeft, matchEmployee, sameDay } from '../face-timesheet.js';
+import { suggestEmployee } from '../face-names.js';
+import { clearFaceDays, faceDays, faceLinks, fillTimesheet, hasLeft, matchEmployee, sameDay } from '../face-timesheet.js';
 
 // Ofisdagi dastur (face-id/agent.mjs) FACE_ID_TOKEN bilan yozadi. Token o'rnatilmagan bo'lsa, qabul qilish o'chiq.
 const hash = (v) => createHash('sha256').update(String(v)).digest();
@@ -48,6 +49,7 @@ faceIngest.post('/', async (req, res) => {
   res.json({ received: events.length, added: r.rowCount, filled });
 });
 
+const actor = (req) => ({ id: req.user.id, name: req.user.name || req.user.username });
 // Bir kunlik keldi-ketdi va tabeldagi holati
 const r = Router();
 r.get('/face-events', async (req, res) => {
@@ -88,7 +90,8 @@ r.post('/face-events/import', async (req, res) => {
   const all = [...events.values()], dates = all.map((e) => e.date).sort();
   if (!all.length) throw new ValidationError('Faylda keldi-ketdi yozuvi topilmadi');
   const employees = await rows('SELECT id,code,name FROM hr_employees WHERE factory_id=$1', [f]);
-  const unknown = [...people.values()].filter((p) => !matchEmployee(p, employees)).map((p) => p.personName || p.personNo);
+  const links = await faceLinks(f);
+  const unknown = [...people.values()].filter((p) => !matchEmployee(p, employees, links)).map((p) => p.personName || p.personNo);
   // Terminal yoki oldingi fayl shu odamning shu daqiqadagi o'tishini yozgan bo'lsa, qayta qo'shilmaydi
   const fresh = `FROM jsonb_to_recordset($2::jsonb) AS x("serialNo" bigint,time timestamptz,"personNo" text,"personName" text)
     WHERE NOT EXISTS (SELECT 1 FROM hr_face_events e WHERE e.factory_id=$1 AND e.person_no=x."personNo" AND e.event_at>=x.time AND e.event_at<x.time+interval '1 minute')`;
@@ -101,9 +104,45 @@ r.post('/face-events/import', async (req, res) => {
   const added = await tx(async (c) => {
     const n = (await c.query(`INSERT INTO hr_face_events(factory_id,device,serial_no,event_at,person_no,person_name,method,mark)
       SELECT $1,'${EXCEL}',x."serialNo",x.time,x."personNo",x."personName",0,'' ${fresh} ON CONFLICT DO NOTHING`, args)).rowCount;
-    if (n) await c.query('INSERT INTO hr_events(factory_id,actor,action,entity_id,detail) VALUES($1,$2,$3,$4,$5)', [f, { id: req.user.id, name: req.user.name || req.user.username }, 'face.import', info.from.slice(0, 7), JSON.stringify({ from: info.from, to: info.to, added: n })]);
+    if (n) await c.query('INSERT INTO hr_events(factory_id,actor,action,entity_id,detail) VALUES($1,$2,$3,$4,$5)', [f, actor(req), 'face.import', info.from.slice(0, 7), JSON.stringify({ from: info.from, to: info.to, added: n })]);
     return n;
   });
   res.json({ ...info, added, existing: all.length - added, filled: await fillTimesheet(f) });
+});
+
+// Face ID raqamini xodimga bog'lash: oxirgi 31 kunda o'tgan, ammo topilmagan odamlar va qo'lda bog'langanlar
+const seenPeople = (f, c) => rows(
+  `SELECT person_no,(array_agg(person_name ORDER BY event_at DESC))[1] AS person_name,max(event_at)>=now()-interval '31 days' AS recent
+   FROM hr_face_events WHERE factory_id=$1 GROUP BY 1 ORDER BY 2,1`, [f], c);
+r.get('/face-links', async (req, res) => {
+  const f = req.factoryId, links = await faceLinks(f), people = await seenPeople(f);
+  const employees = await rows('SELECT id,code,name FROM hr_employees WHERE factory_id=$1 ORDER BY name,code', [f]);
+  const matched = new Map(people.map((p) => [p.personNo, matchEmployee(p, employees, links)]));
+  const taken = new Set([...matched.values()].filter(Boolean).map((e) => e.id)), free = employees.filter((e) => !taken.has(e.id));
+  res.json({
+    employees,
+    unknown: people.filter((p) => p.recent && !matched.get(p.personNo)).map((p) => ({ personNo: p.personNo, name: p.personName, suggestedId: suggestEmployee(p.personName, free)?.id || null })),
+    links: people.filter((p) => links.has(p.personNo)).map((p) => ({ personNo: p.personNo, name: p.personName, employeeId: links.get(p.personNo) })),
+  });
+});
+r.put('/face-links', async (req, res) => {
+  if (!TIME_ROLES.includes(req.user.role)) return res.status(403).json({ error: "Sizda bu amal uchun ruxsat yo'q" });
+  const f = req.factoryId, list = req.body?.links;
+  if (!Array.isArray(list) || !list.length || list.length > 500) throw new ValidationError('Bog‘lash uchun xodim tanlanmagan');
+  await tx(async (c) => {
+    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,8172))', [f]);
+    const employees = await rows('SELECT id,code,name FROM hr_employees WHERE factory_id=$1', [f], c), people = new Map((await seenPeople(f, c)).map((p) => [p.personNo, p]));
+    for (const x of list) {
+      const p = people.get(str(x?.personNo, 40)), id = x?.employeeId || null, e = id && isId(id) && employees.find((y) => y.id === id);
+      if (!p || (id && !e)) throw new ValidationError('Xodim topilmadi');
+      const old = matchEmployee(p, employees, await faceLinks(f, c));
+      if (e) await c.query('INSERT INTO hr_face_links(factory_id,person_no,employee_id,created_by) VALUES($1,$2,$3,$4) ON CONFLICT(factory_id,person_no) DO UPDATE SET employee_id=EXCLUDED.employee_id,created_by=EXCLUDED.created_by,created_at=now()', [f, p.personNo, e.id, actor(req)]);
+      else await c.query('DELETE FROM hr_face_links WHERE factory_id=$1 AND person_no=$2', [f, p.personNo]);
+      const now = matchEmployee(p, employees, await faceLinks(f, c));
+      if (old && old.id !== now?.id) await clearFaceDays(f, old.id, p.personNo, c);
+      await c.query('INSERT INTO hr_events(factory_id,actor,action,entity_id,detail) VALUES($1,$2,$3,$4,$5)', [f, actor(req), 'face.link', p.personNo, JSON.stringify({ faceName: p.personName, employeeId: e?.id || null, name: e?.name || '' })]);
+    }
+  });
+  res.json({ ok: true, filled: await fillTimesheet(f) });
 });
 export default r;

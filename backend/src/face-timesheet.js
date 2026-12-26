@@ -6,7 +6,11 @@ import { employment, today } from './payroll.js';
 // Qurilma "Ism Otasi Familiya", Zavodlar "Familiya Ism Otasi" tartibida yozadi — so'zlar tartibsiz solishtiriladi.
 const nameKey = (v) => v.toLowerCase().replace(/ё/g, 'е').replace(/[ʻʼ‘’`']/g, '').split(/\s+/).filter(Boolean).sort().join(' ');
 const bare = (v) => v.replace(/^0+(?=.)/, '');
-export function matchEmployee(p, employees) {
+/** Qo'lda bog'langan raqamlar: Map(personNo → employeeId). Ismdan ustun turadi */
+export const faceLinks = async (factoryId, c) => new Map((await rows('SELECT person_no,employee_id FROM hr_face_links WHERE factory_id=$1', [factoryId], c)).map((x) => [x.personNo, x.employeeId]));
+export function matchEmployee(p, employees, links) {
+  const linked = links?.get(p.personNo);
+  if (linked) return employees.find((e) => e.id === linked) || null;
   const key = nameKey(p.personName);
   const list = employees.filter((e) => (key ? nameKey(e.name) === key : bare(e.code) === bare(p.personNo)));
   return list.length === 1 ? list[0] : null; // ikki xodimga mos kelsa — taxmin qilinmaydi
@@ -46,9 +50,9 @@ export async function faceDays(factoryId, from, to, employees, c) {
        AND event_at<(($3::date+1)::timestamp AT TIME ZONE 'Asia/Tashkent') GROUP BY 1,3 ORDER BY 3,4`,
     [factoryId, nextDate(from, -31), to], c
   );
-  const days = new Map();
+  const days = new Map(), links = await faceLinks(factoryId, c);
   for (const x of list) {
-    const e = matchEmployee(x, employees), key = `${e?.id || 'no:' + x.personNo} ${x.date}`, had = days.get(key);
+    const e = matchEmployee(x, employees, links), key = `${e?.id || 'no:' + x.personNo} ${x.date}`, had = days.get(key);
     if (!had) days.set(key, { ...x, employee: e });
     else { had.first = new Date(Math.min(had.first, x.first)); had.last = new Date(Math.max(had.last, x.last)); had.passes += x.passes; }
   }
@@ -59,6 +63,22 @@ export async function faceDays(factoryId, from, to, employees, c) {
   return [...days.values()].filter((d) => d.date >= from);
 }
 export const sameDay = (v, hours) => v?.status === 'work' && v.shift === 'day' && v.shiftCount !== 2 && Number(v.hours) === Number(hours);
+
+/** Raqam boshqa xodimga o'tkazilganda eski xodimga shu raqam bo'yicha avtomatik yozilgan kunlar olib tashlanadi (qo'lda o'zgartirilgani qoladi) */
+export async function clearFaceDays(factoryId, employeeId, personNo, c) {
+  const list = await rows(
+    `SELECT work_date::text AS date,hours FROM hr_face_days d WHERE factory_id=$1 AND employee_id=$2 AND work_date>=$4
+       AND EXISTS (SELECT 1 FROM hr_face_events e WHERE e.factory_id=$1 AND e.person_no=$3 AND (e.event_at AT TIME ZONE 'Asia/Tashkent')::date=d.work_date)`,
+    [factoryId, employeeId, personNo, nextDate(today(), -32)], c
+  );
+  for (const x of list) {
+    const month = x.date.slice(0, 7), day = String(+x.date.slice(8));
+    const m = await one("SELECT attendance FROM hr_months WHERE factory_id=$1 AND month=$2 AND status='draft'", [factoryId, month], c);
+    if (!m || !sameDay(m.attendance[employeeId]?.[day], x.hours)) continue;
+    await c.query('UPDATE hr_months SET attendance=attendance #- $3::text[],version=version+1,updated_at=now() WHERE factory_id=$1 AND month=$2', [factoryId, month, [employeeId, day]]);
+    await c.query('DELETE FROM hr_face_days WHERE factory_id=$1 AND employee_id=$2 AND work_date=$3', [factoryId, employeeId, x.date]);
+  }
+}
 
 /**
  * Tugagan kunlarni tabelga yozadi: faqat qoralama oy va bo'sh kun.

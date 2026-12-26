@@ -17,7 +17,7 @@ add(at(day,'00:10:00'),'7');add(at(day,'08:00:00'),'12');add(at(day,'08:01:00'),
 for(let i=0;i<22;i++)add(at(day,`09:${String(i).padStart(2,'0')}:00`),'55');
 add(at(day,'19:50:00'),'12');
 try{
- await migrate();assert.ok(BACKUP_TABLES.includes('hr_face_events'));
+ await migrate();assert.ok(BACKUP_TABLES.includes('hr_face_events')&&BACKUP_TABLES.includes('hr_face_links'));
  const f=await one("INSERT INTO factories(code,name) VALUES('face-test','Face') RETURNING *"),other=await one("INSERT INTO factories(code,name) VALUES('face-other','Other') RETURNING *");
  const admin=await one("INSERT INTO users(username,role,password_hash) VALUES('hqa','admin',$1) RETURNING *",[await hashPassword('Test123!')]);
  for(const [code,name] of [['007','Yetti'],['12','Begona'],['8','Худойназаров Самандар Алижон ўғли'],['55','Хил Бир'],['56','Бир Хил']])await q('INSERT INTO hr_employees(factory_id,code,name,hire_date) VALUES($1,$2,$3,$4)',[f.id,code,name,'2026-01-01']);
@@ -81,6 +81,21 @@ try{
  assert.equal((await send([{...came,inAt:day+' 25:00'}],false)).status,400);assert.equal((await send([{...came,inAt:''}],false)).status,400);
  const hr=await one("INSERT INTO users(username,role,password_hash) VALUES('kadr','kadrlar',$1) RETURNING *",[await hashPassword('Test123!')]),viewer=await one("INSERT INTO users(username,role,password_hash) VALUES('ombor','omborchi',$1) RETURNING *",[await hashPassword('Test123!')]);
  assert.equal((await send([came],false,hr)).status,200);assert.equal((await send([came],false,viewer)).status,403);
+ // Ismi mos kelmagan odamni raqami bo'yicha bog'lash
+ const {suggestEmployee}=await import('../src/face-names.js');const E=(...n)=>n.map(name=>({name}));
+ assert.equal(suggestEmployee('Самандар Алижон ўғли Худойназаров',E("Xudoynazarov Samandar Alijon o'g'li",'Aliyev Olim'))?.name,"Xudoynazarov Samandar Alijon o'g'li");
+ assert.equal(suggestEmployee('Karim Maxmadxujayevich Radjabov',E('Ражабов Карим Махмадхўжаевич','Ражабов Салим Махмадхўжаевич'))?.name,'Ражабов Карим Махмадхўжаевич');
+ assert.equal(suggestEmployee('Karim Maxmadxujayevich Radjabov',E('Ражабов Салим Махмадхўжаевич')),null,'a brother is not suggested');
+ const mk=(code,name)=>one("INSERT INTO hr_employees(factory_id,code,name,hire_date) VALUES($1,$2,$3,'2026-01-01') RETURNING id",[f.id,code,name]),wrong=await mk('91','Boshqa Odam'),right=await mk('92','Ражабов Шерзод');
+ const link=async(links,user=admin)=>{const r=await fetch(base+'/api/hr/face-links',{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+issueToken(user),'X-Factory':f.id},body:JSON.stringify({links})});return{status:r.status,body:await r.json()};};
+ await send([{personNo:'500',name:'Sherzod Radjabov',inAt:day+' 08:00',outAt:day+' 17:00'}],true);
+ let l=(await get('/hr/face-links')).body;assert.equal(l.unknown.find(p=>p.personNo==='500').suggestedId,right.id);assert.equal(l.unknown.find(p=>p.personNo==='77').suggestedId,null);
+ assert.equal((await link([{personNo:'500',employeeId:wrong.id}])).body.filled,1);assert.equal((await cell(wrong.id)).hours,8,'earlier passes count after linking');assert.equal(by(await view(),'500').name,'Boshqa Odam');
+ assert.equal((await link([{personNo:'500',employeeId:right.id}])).body.filled,1);assert.equal(await cell(wrong.id),undefined,'hours leave the wrong employee');assert.equal((await cell(right.id)).hours,8);
+ l=(await get('/hr/face-links')).body;assert.deepEqual(l.links,[{personNo:'500',name:'Sherzod Radjabov',employeeId:right.id}]);assert.ok(!l.unknown.some(p=>p.personNo==='500'));
+ assert.deepEqual((await send([{personNo:'500',name:'Butunlay Boshqacha',inAt:day+' 08:00',outAt:''}],false)).body.unknown,[],'number wins over name');
+ await link([{personNo:'500',employeeId:null}]);assert.equal(await cell(right.id),undefined);
+ assert.equal((await link([{personNo:'500',employeeId:f.id}])).status,400);assert.equal((await link([{personNo:'yoq',employeeId:right.id}])).status,400);assert.equal((await link([{personNo:'500',employeeId:right.id}],viewer)).status,403);assert.equal((await link([])).status,400);
  process.env.FACE_ID_TOKEN='';assert.equal(await post({factory:'face-test',device:'t',events:[]},''),403,'unset token must keep the endpoint closed');
  console.log('PASS Face ID: digest login, one attempt on wrong password, paging, retry without loss, no duplicates, employee matching, factory isolation, token checks, hours, night shifts, timesheet fill without overwriting');
 }finally{if(terminal)await new Promise(r=>terminal.close(r));if(server)await new Promise(r=>server.close(r));await getPool().end();await management.query('DROP SCHEMA '+schema+' CASCADE');await management.end();fs.rmSync(dir,{recursive:true,force:true});}
