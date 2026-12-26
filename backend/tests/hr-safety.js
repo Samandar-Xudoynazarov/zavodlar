@@ -15,8 +15,8 @@ try{
  async function ok(p,m,b,u){const r=await call(p,m,b,u);assert.equal(r.status,200,JSON.stringify(r));return r.body;}
  // 1) o'chirilgan xodimning tarixi saqlanadi
  const gone=await ok('/hr/employees','POST',{code:'9',name:'Xato Kiritilgan',hireDate:'2026-01-05'});
- for(const role of ['kadrlar','admin','rahbar'])assert.equal((await call('/hr/employees/'+gone.id,'DELETE',{version:gone.version,confirmName:'Xato Kiritilgan'},users[role])).status,403,role+' butunlay o‘chira olmaydi');
- await ok('/hr/employees/'+gone.id,'DELETE',{version:gone.version,confirmName:'Xato Kiritilgan'},users.hq);
+ for(const role of ['admin','rahbar'])assert.equal((await call('/hr/employees/'+gone.id,'DELETE',{version:gone.version},users[role])).status,403,role+' butunlay o‘chira olmaydi');
+ await ok('/hr/employees/'+gone.id,'DELETE',{version:gone.version},users.kadrlar);
  const after=await ok('/hr/events',undefined,undefined,users.rahbar);
  assert.ok(after.some(e=>e.entityId===gone.id&&e.action==='employee.create'),'yaratish yozuvi saqlanishi kerak');
  assert.ok(after.some(e=>e.entityId===gone.id&&e.action==='employee.delete'));
@@ -78,5 +78,5 @@ try{
  const full=await ok('/hr/events',undefined,undefined,users.buxgalter);assert.ok(full.some(x=>x.action==='payroll.reopen'&&x.detail.reason));
  assert.ok(full.some(x=>x.action==='rate.create'));
  for(const u of [users.usta,users.kuzatuvchi])assert.equal((await call('/hr/events',undefined,undefined,u)).status,200);
- console.log('PASS hr-safety: only head admin deletes employees, deleted employee history kept, empty timesheet blocks approval, reward/penalty order validation, probation reminder, approved month reopen (roles, reason, version, closed/later guards, recalculation), history visible to every role of the factory');
+ console.log('PASS hr-safety: only head admin and kadrlar delete employees, deleted employee history kept, empty timesheet blocks approval, reward/penalty order validation, probation reminder, approved month reopen (roles, reason, version, closed/later guards, recalculation), history visible to every role of the factory');
 }finally{if(server)await new Promise(resolve=>server.close(resolve));await getPool().end();await management.query(`DROP SCHEMA ${schema} CASCADE`);await management.end();}

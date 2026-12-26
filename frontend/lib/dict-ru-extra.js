@@ -27,6 +27,9 @@ export const RU_EXTRA = {
   "Fayllar bilan": "С файлами",
   "PDF va rasmlar ham faylga qo‘shiladi (hajmi katta bo‘ladi)": "PDF и изображения тоже попадут в файл (размер будет большим)",
   "Yuklangan PDF va rasmlar serverda alohida papkada saqlanadi, oddiy zaxiraga kirmaydi. Ularni ham olish uchun «Fayllar bilan» tugmasini bosing.": "Загруженные PDF и изображения хранятся на сервере в отдельной папке и не входят в обычную копию. Чтобы получить и их, нажмите «С файлами».",
+  // Xodimni o'chirish
+  "Xodim butunlay o‘chirilsinmi? Kartochkasi, fayllari, hujjatlari va tabeli ham o‘chadi, qaytarib bo‘lmaydi.": "Удалить сотрудника полностью? Его карточка, файлы, документы и табель тоже будут удалены, восстановить их нельзя.",
+  "Xodimni butunlay o‘chirishni faqat bosh administrator yoki kadrlar bo‘limi qiladi. Xato kiritilgan bo‘lsa, ularga murojaat qiling": "Полностью удалить сотрудника может только главный администратор или отдел кадров. Если карточка создана по ошибке, обратитесь к ним",
   // Tabel: bo'lim kartochkalari
   "xodim": "сотр.",
   // Boshqaruv: foydalanuvchi kartochkalari

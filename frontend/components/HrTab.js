@@ -51,7 +51,7 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
   const [departments,setDepartments]=useState([]),[departmentFilter,setDepartmentFilter]=useState('');
   const [layout,setLayoutState]=useState(()=>lsGet('hr.layout','cards')),[stateFilter,setStateFilter]=useState('active'),[printing,setPrinting]=useState(false);
   const setLayout=v=>{setLayoutState(v);lsSet('hr.layout',v);};
-  const employeeAdmin=['admin','kadrlar'].includes(user?.role),headAdmin=user?.role==='admin'&&!user?.factoryId;
+  const employeeAdmin=['admin','kadrlar'].includes(user?.role),canDelete=user?.role==='kadrlar'||(user?.role==='admin'&&!user?.factoryId);
   const [rates,setRates]=useState(null),[history,setHistory]=useState(null),[ratesOpen,setRatesOpen]=useState(false);
   const ratesDialog=useRef(null);
   useEffect(()=>{if(initialView){setView(initialView);setDirty(false);setListEdits({});setDays(doc?.attendance?.[selected]||{});}},[initialView]);
@@ -131,10 +131,11 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
     ],onSubmit:async v=>{const e=employees.find(e=>e.id===v.employeeId);if(!e)throw new Error('Xodim topilmadi');await api('/hr/employees/'+e.id,{method:'PUT',body:{...e,department:v.department}});await load();notify('Saqlandi');}});
   }
   function deleteEmployee(e){
-    openForm({title:'Xodimni butunlay o‘chirish',description:e.name+' — kartochka, shaxsiy fayllar, kadrlar hujjatlari, maosh tarixi va qoralama tabel yozuvlari o‘chadi. Amal qaytarilmaydi. Tasdiqlangan hisob yoki amaldagi to‘lov bo‘lsa o‘chirish bloklanadi.',submitLabel:'Butunlay o‘chirish',fields:[{name:'confirmName',label:'Tasdiqlash uchun xodimning to‘liq F.I.Sh.ini kiriting',req:true,wide:true}],onSubmit:async v=>{
-      await api('/hr/employees/'+e.id,{method:'DELETE',body:{version:e.version,confirmName:v.confirmName}});
+    if(!window.confirm(show(e.name)+'\n\n'+t('Xodim butunlay o‘chirilsinmi? Kartochkasi, fayllari, hujjatlari va tabeli ham o‘chadi, qaytarib bo‘lmaydi.')))return;
+    run(async()=>{
+      await api('/hr/employees/'+e.id,{method:'DELETE',body:{version:e.version}});
       if(selected===e.id)setSelected('');setProfileId('');await load();notify('Xodim o‘chirildi');
-    }});
+    });
   }
   function newMonth() {
     const workDays=dayList.filter(d=>{const wd=new Date(`${month}-${String(d).padStart(2,'0')}T00:00:00Z`).getUTCDay();return wd>0&&wd<6;}).length;
@@ -250,7 +251,7 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
           <div className="hr-toolbar"><button className="btn" disabled={busy} onClick={()=>departmentForm()}><Icon name="plus"/>{t('Yangi bo‘lim')}</button><button className="btn" disabled={busy||!employees.length} onClick={assignDepartment}>{t('Bo‘limga biriktirish')}</button></div>
           <div className="tbl-wrap"><table><thead><tr><th>{t('Bo‘lim')}</th><th>{t('Xodimlar')}</th><th>{t('Amallar')}</th></tr></thead><tbody>{departments.map(d=><tr key={d.id}><td>{show(d.name)}</td><td>{d.employeeCount}</td><td><div className="acts"><button className="btn sm" disabled={busy} onClick={()=>departmentForm(d)}>{t('Tahrirlash')}</button><button className="btn sm" disabled={busy||d.employeeCount>0} onClick={()=>{if(window.confirm(d.name+' — '+t('Bo‘lim o‘chirilsinmi?')))run(async()=>{await api('/hr/departments/'+d.id,{method:'DELETE',body:{version:d.version}});if(departmentFilter===d.name)setDepartmentFilter('');await load();});}}>{t('O‘chirish')}</button></div></td></tr>)}</tbody></table></div>{!departments.length&&<p className="hint">{t('Avval bo‘lim yarating, keyin xodim kartochkasida bo‘limni tanlang.')}</p>}</details>}
         {layout==='cards'?<div className="hrx-people">{visible.map(e=>{const st=ended(e)?['Ishdan chiqqan','']:!e.hireDate?['Ma’lumotlar to‘ldirilmagan','warn']:(todayMonth&&DAY_STATUS[doc?.attendance?.[e.id]?.[+today().slice(8)]?.status])||['Faol','ok'];const actions=[
-            manage&&['Tahrirlash',()=>employeeForm(e)],['Tabel',()=>{choose(e.id);changeView('time');}],seePay&&['Maosh tarixi',()=>showRates(e)],headAdmin&&['Butunlay o‘chirish',()=>deleteEmployee(e),'danger']].filter(Boolean);
+            manage&&['Tahrirlash',()=>employeeForm(e)],['Tabel',()=>{choose(e.id);changeView('time');}],seePay&&['Maosh tarixi',()=>showRates(e)],canDelete&&['Butunlay o‘chirish',()=>deleteEmployee(e),'danger']].filter(Boolean);
           return <article key={e.id} className={`hrx-card hrx-person${canProfile?' click':''}${ended(e)?' ended':''}`} onClick={ev=>{if(canProfile&&!ev.target.closest('.hrx-more'))setProfileId(e.id);}} onKeyDown={ev=>{if(canProfile&&ev.key==='Enter'&&ev.target===ev.currentTarget)setProfileId(e.id);}} tabIndex={canProfile?0:undefined} aria-label={canProfile?`${e.name} — ${t('Xodim kabineti')}`:undefined}>
             <div className="hrx-ptop"><span className="hrx-av" style={{background:avatarColor(e.id)}} aria-hidden="true">{initials(show(e.name))}</span><div><b>{show(e.name)}</b><small>{show(e.position)||'—'}</small></div>
               <details className="hrx-more hr-no-print" onClick={ev=>ev.stopPropagation()}><summary aria-label={t('Amallar')}>⋯</summary><div className="hrx-menu">{actions.map(([l,f,c])=><button key={l} className={c||''} disabled={busy} onClick={ev=>{ev.currentTarget.closest('details').open=false;f();}}>{t(l)}</button>)}</div></details></div>

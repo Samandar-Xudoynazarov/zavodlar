@@ -118,11 +118,10 @@ r.delete('/departments/:id',guard(EMPLOYEE_ADMINS),write(async(c,req)=>{
  await c.query('DELETE FROM hr_departments WHERE factory_id=$1 AND id=$2',[req.factoryId,d.id]);
  await event(c,req,'department.delete',d.id,{name:d.name});return {ok:true};
 }));
-// Butunlay o'chirish faqat bosh administrator (zavodga bog'lanmagan admin) uchun: xato kiritilgan kartochkani tozalash
-const headAdmin=(req,res,next)=>req.user.role==='admin'&&!req.user.factoryId?next():res.status(403).json({error:"Xodimni butunlay o‘chirishni faqat bosh administrator qiladi. Xato kiritilgan bo‘lsa, unga murojaat qiling"});
-r.delete('/employees/:id',headAdmin,write(async(c,req)=>{
+// Butunlay o'chirish: bosh administrator (zavodga bog'lanmagan admin) va kadrlar bo'limi (o'z zavodida) — xato kiritilgan kartochkani tozalash
+const canDeleteEmployee=(req,res,next)=>req.user.role==='kadrlar'||(req.user.role==='admin'&&!req.user.factoryId)?next():res.status(403).json({error:"Xodimni butunlay o‘chirishni faqat bosh administrator yoki kadrlar bo‘limi qiladi. Xato kiritilgan bo‘lsa, ularga murojaat qiling"});
+r.delete('/employees/:id',canDeleteEmployee,write(async(c,req)=>{
  const e=await employee(c,req.factoryId,req.params.id);version(e,req.body||{});
- if(req.body.confirmName!==e.name)throw new ValidationError('Tasdiqlash uchun xodimning F.I.Sh.ini aynan kiriting');
  const months=await rows('SELECT * FROM hr_months WHERE factory_id=$1',[req.factoryId],c);
  if(months.some(m=>m.status!=='draft'&&(m.attendance?.[e.id]||m.adjustments?.[e.id]||(m.snapshot||[]).some(x=>x.employeeId===e.id))))throw new ConflictError('Xodim tasdiqlangan yoki yopilgan oylikda bor. Hisob tarixini saqlash uchun ishdan bo‘shatishni rasmiylashtiring');
  if(await one('SELECT id FROM hr_payments WHERE factory_id=$1 AND employee_id=$2 AND voided_at IS NULL LIMIT 1',[req.factoryId,e.id],c))throw new ConflictError('Xodimga to‘lov yozilgan. Avval to‘lovlarni tekshirib, bekor qiling');
