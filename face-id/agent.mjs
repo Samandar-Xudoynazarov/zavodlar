@@ -20,6 +20,10 @@ const EVERY = Math.max(15, +env.FACE_INTERVAL_SECONDS || 60) * 1000;
 const STATE = env.FACE_STATE_FILE || path.join(here, 'holat.json');
 // Muvaffaqiyatli o'tish turlari: 1 — karta, 38 — barmoq izi, 75 — yuz
 const METHODS = new Set((env.FACE_METHODS || '1,38,75').split(',').map(Number));
+// Noutbuk uyqudan uyg'onganda qurilma to'g'ri parolni ham bir marta rad etishi mumkin, shuning uchun 5 va 30 daqiqadan keyin
+// qayta uriniladi. Ketma-ket uchinchi raddan keyin to'xtaymiz: ko'p urinilsa, qurilma kirishni bloklaydi.
+class LoginError extends Error {}
+const LOGIN_WAITS = (env.FACE_LOGIN_WAITS || '300,1800').split(',').map((s) => +s * 1000);
 const OVERLAP = 3600e3; // har safar oxirgi bir soat qayta o'qiladi, server takrorini tashlab yuboradi
 const PAGE = 10; // ayrim modellar bir so'rovda 10 tadan ortiq yozuv bermaydi
 const md5 = (s) => createHash('md5').update(s).digest('hex');
@@ -57,8 +61,7 @@ async function device(method, uri, data) {
     const challenge = [].concat(r.headers['www-authenticate'] || []).join(', ');
     if (!/digest/i.test(challenge)) throw new Error('qurilma Digest kirishni taklif qilmadi');
     r = await send(DEVICE + uri, method, { ...head, Authorization: digest(challenge, method, uri) }, body);
-    // Qayta urinilsa qurilma o'zini bloklaydi, shuning uchun darhol to'xtaymiz
-    if (r.status === 401) stop("qurilma login yoki parolni qabul qilmadi. .env ni to'g'rilab, dasturni qayta ishga tushiring");
+    if (r.status === 401) throw new LoginError('qurilma login yoki parolni qabul qilmadi');
   }
   if (r.status !== 200) throw new Error(`qurilma ${r.status} qaytardi: ${r.text.replace(/\s+/g, ' ').slice(0, 200)}`);
   return r.text;
@@ -110,15 +113,22 @@ async function sync() {
 }
 
 const once = process.argv.includes('--once');
-for (let failing = false; ;) {
+for (let failing = false, refused = 0; ;) {
+  let wait = EVERY;
   try {
     await sync();
     if (failing) log('aloqa tiklandi');
     failing = false;
+    refused = 0;
   } catch (e) {
     if (!failing || once) log('XATO: ' + (e.cause?.message || e.message));
     failing = true;
+    if (e instanceof LoginError) {
+      if (once || refused >= LOGIN_WAITS.length) stop(".env dagi login va parolni tekshirib, dasturni qayta ishga tushiring");
+      wait = LOGIN_WAITS[refused++];
+      log(`kirish rad etildi, ${Math.round(wait / 60000)} daqiqadan keyin qayta uriniladi`);
+    }
   }
   if (once) { process.exitCode = failing ? 1 : 0; break; }
-  await new Promise((r) => setTimeout(r, EVERY));
+  await new Promise((r) => setTimeout(r, wait));
 }

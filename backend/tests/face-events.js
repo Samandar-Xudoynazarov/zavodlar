@@ -9,7 +9,7 @@ process.env.DATABASE_URL=url.toString();process.env.AUTH_SECRET=crypto.randomByt
 const {one,q,migrate,getPool}=await import('../src/db.js');const {issueToken,hashPassword}=await import('../src/auth.js');const {default:app,BACKUP_TABLES}=await import('../src/app.js');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'face-')),md5=s=>crypto.createHash('md5').update(s).digest('hex');
 const listen=s=>new Promise(r=>s.listen(0,'127.0.0.1',()=>r(`http://127.0.0.1:${s.address().port}`)));
-let server,terminal,logins=0;
+let server,terminal,logins=0,refuse=0;
 const {dayState,workedHours}=await import('../src/face-timesheet.js');
 const at=(d,t)=>`${d}T${t}+05:00`,now=new Date(Date.now()+5*3600e3).toISOString().slice(0,10),day=new Date(Date.now()-24*3600e3+5*3600e3).toISOString().slice(0,10);
 const names={7:'',12:'Самандар Алижон ўғли Худойназаров',55:'Бир Хил'};const log=[];let serial=100;const add=(time,no,minor=75)=>log.push({major:5,minor,time,serialNo:++serial,...(no?{employeeNoString:no,name:names[no]}:{}),attendanceStatus:'undefined'});
@@ -26,7 +26,7 @@ try{
   const a=req.headers.authorization||'',g=k=>new RegExp(`${k}="?([^",]+)`).exec(a)?.[1];
   const want=a&&md5(`${md5('admin:DS-test:right')}:n1:${g('nc')}:${g('cnonce')}:auth:${md5('POST:'+req.url)}`);
   if(a)logins++;
-  if(!a||g('response')!==want){res.writeHead(401,{'WWW-Authenticate':'Digest qop="auth", realm="DS-test", nonce="n1", stale="false", opaque="", domain="::"'});return res.end();}
+  if(!a||g('response')!==want||refuse-->0){res.writeHead(401,{'WWW-Authenticate':'Digest qop="auth", realm="DS-test", nonce="n1", stale="false", opaque="", domain="::"'});return res.end();}
   const c=JSON.parse(body).AcsEventCond,all=log.filter(e=>Date.parse(e.time)>=Date.parse(c.startTime)&&Date.parse(e.time)<=Date.parse(c.endTime)),list=all.slice(c.searchResultPosition,c.searchResultPosition+c.maxResults);
   res.end(JSON.stringify({AcsEvent:{searchID:c.searchID,responseStatusStrg:!list.length?'NO MATCH':c.searchResultPosition+list.length<all.length?'MORE':'OK',numOfMatches:list.length,totalMatches:all.length,...(list.length?{InfoList:list}:{})}}));
  });});
@@ -39,6 +39,10 @@ try{
  const first=await run();assert.equal(first.code,0,first.out);assert.equal(await count(),25);
  fs.writeFileSync(state,JSON.stringify({through:at(day,'09:30:00')}));add(new Date(Date.now()-60e3).toISOString().slice(0,19)+'Z','12');
  const second=await run();assert.equal(second.code,0,second.out);assert.equal(await count(),26,'overlap must not duplicate');
+ // Doimiy rejim: bir martalik rad etishdan keyin o'zi tiklanadi, ketma-ket uch raddan keyin to'xtaydi
+ const loop=(n,done)=>new Promise(r=>{refuse=n;logins=0;const p=spawn(process.execPath,[fileURLToPath(new URL('../../face-id/agent.mjs',import.meta.url))],{env:{...process.env,FACE_DEVICE_URL:device,FACE_DEVICE_USER:'admin',FACE_DEVICE_PASSWORD:'right',FACE_DEVICE_NAME:'test',ZAVODLAR_URL:base,FACE_ID_TOKEN:token,FACE_FACTORY_CODE:'face-test',FACE_STATE_FILE:state,FACE_LOGIN_WAITS:'0.2,0.2'}});let out='';const seen=d=>{out+=d;if(done&&out.includes(done))p.kill();},t=setTimeout(()=>p.kill(),15000);p.stdout.on('data',seen);p.stderr.on('data',seen);p.on('close',code=>{clearTimeout(t);refuse=0;r({code,out});});});
+ const healed=await loop(1,'aloqa tiklandi');assert.match(healed.out,/aloqa tiklandi/,'one refused login must not stop the reader for good');
+ const locked=await loop(99);assert.equal(locked.code,2,locked.out);assert.equal(logins,3,'must stop after three refusals in a row');
  // Soat qoidalari
  const D=(a,b,date='2026-12-10')=>({first:new Date(at(date,a)),last:new Date(at(date,b))}),hrs=(a,b,dep)=>workedHours(D(a,b).first,D(a,b).last,dep);
  assert.equal(hrs('08:00:00','17:00:00'),8);assert.equal(hrs('08:07:00','17:04:00'),8);assert.equal(hrs('08:00:00','12:00:00'),4);assert.equal(hrs('08:00:00','12:00:00','Ишлаб чиқариш бўлими'),3.5);assert.equal(hrs('08:00:00','12:30:00','Ishlab chiqarish'),3.5);assert.equal(hrs('08:00:00','17:00:00','Ишлаб чиқариш бўлими'),8);assert.equal(hrs('12:30:00','17:00:00','Ишлаб чиқариш бўлими'),4.5);assert.equal(hrs('12:30:00','17:00:00','Бошқарув'),4);assert.equal(hrs('13:00:00','20:00:00'),7,'no lunch when it was not worked through');assert.equal(hrs('08:00:00','19:00:00'),10);
@@ -65,6 +69,18 @@ try{
  const post=(b,t=token)=>fetch(base+'/api/face-events',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify(b)}).then(r=>r.status);
  const e={serialNo:1,time:at(now,'08:00:00'),personNo:'1',method:75};
  assert.equal(await post({factory:'face-test',device:'t',events:[{...e,time:now+'T08:00:00'}]}),400);assert.equal(await post({factory:'yoq',device:'t',events:[e]}),400);assert.equal(await post({factory:'face-test',device:'t',events:[e]},issueToken(admin)),403);
+ // Excel'dan qo'shish: tekshiruv yozmaydi, qayta yuklash takrorlamaydi, ketgan vaqti keyin qo'shiladi
+ await q("UPDATE hr_months SET status='draft'");
+ const send=async(rows,commit,user=admin)=>{const r=await fetch(base+'/api/hr/face-events/import',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+issueToken(user),'X-Factory':f.id},body:JSON.stringify({rows,commit})});return{status:r.status,body:await r.json()};};
+ await q("INSERT INTO hr_employees(factory_id,code,name,hire_date) VALUES($1,'90','Karimov Ali Vali o‘g‘li','2026-01-01')",[f.id]);
+ const came={personNo:'9647508693',name:"Ali Vali o'g'li Karimov",inAt:day+' 08:00',outAt:''},stranger={personNo:'77',name:'Notanish Odam',inAt:day+' 08:05',outAt:''},before=await count();
+ let x=await send([came,stranger],false);assert.equal(x.status,200,JSON.stringify(x.body));assert.deepEqual(x.body,{from:day,to:day,people:2,unknown:['Notanish Odam'],added:2,existing:0});assert.equal(await count(),before,'preview must not write');
+ x=await send([came,stranger],true);assert.equal(x.body.added,2);x=await send([came,stranger],true);assert.equal(x.body.added,0);assert.equal(x.body.existing,2);assert.equal(await count(),before+2);
+ x=await send([{...came,outAt:day+' 17:00'}],true);assert.equal(x.body.added,1);assert.equal(x.body.filled,1);const ali=by(await view(),'9647508693');assert.equal(ali.hours,8);assert.equal(ali.status,'filled');
+ assert.equal((await send([{personNo:'12',name:names[12],inAt:day+' 08:00',outAt:''}],false)).body.added,0,'terminal already has this pass');
+ assert.equal((await send([{...came,inAt:day+' 25:00'}],false)).status,400);assert.equal((await send([{...came,inAt:''}],false)).status,400);
+ const hr=await one("INSERT INTO users(username,role,password_hash) VALUES('kadr','kadrlar',$1) RETURNING *",[await hashPassword('Test123!')]),viewer=await one("INSERT INTO users(username,role,password_hash) VALUES('ombor','omborchi',$1) RETURNING *",[await hashPassword('Test123!')]);
+ assert.equal((await send([came],false,hr)).status,200);assert.equal((await send([came],false,viewer)).status,403);
  process.env.FACE_ID_TOKEN='';assert.equal(await post({factory:'face-test',device:'t',events:[]},''),403,'unset token must keep the endpoint closed');
  console.log('PASS Face ID: digest login, one attempt on wrong password, paging, retry without loss, no duplicates, employee matching, factory isolation, token checks, hours, night shifts, timesheet fill without overwriting');
 }finally{if(terminal)await new Promise(r=>terminal.close(r));if(server)await new Promise(r=>server.close(r));await getPool().end();await management.query('DROP SCHEMA '+schema+' CASCADE');await management.end();fs.rmSync(dir,{recursive:true,force:true});}

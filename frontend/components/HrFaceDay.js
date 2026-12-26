@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { fmtN, today } from '@/lib/calc';
+import HrFaceImport from './HrFaceImport';
 
 // Face ID terminalidan kelgan keldi-ketdi: kim qachon o'tgani va tabelga yozilgan-yozilmagani
 export const FACE_STATUS = {
@@ -16,19 +17,19 @@ export const FACE_STATUS = {
 };
 export const faceTime = (v) => (v ? new Date(v).toLocaleTimeString('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }) : '—');
 
-export default function HrFaceDay({ initialDate }) {
+export default function HrFaceDay({ initialDate, canImport }) {
   const t = useT();
-  const [date, setDate] = useState(() => initialDate || today()), [data, setData] = useState(null), [error, setError] = useState('');
+  const [date, setDate] = useState(() => initialDate || today()), [data, setData] = useState(null), [error, setError] = useState(''), [loads, setLoads] = useState(0);
   useEffect(() => {
     if (!date) return;
     let live = true;
     api(`/hr/face-events?date=${date}`).then((d) => { if (live) { setData(d); setError(''); } }).catch((e) => { if (live) setError(e.message); });
     return () => { live = false; };
-  }, [date]);
+  }, [date, loads]);
   if (!error && !data?.enabled) return null; // bu zavodda Face ID yo'q
   const people = data?.date === date ? data.people : [];
   return <section className="hr-no-print" aria-label={t('Face ID keldi-ketdi')}>
-    <div className="hr-toolbar"><label>{t('Sana')}<input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label></div>
+    <div className="hr-toolbar"><label>{t('Sana')}<input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label>{canImport && <HrFaceImport onDone={(to) => { setDate(to); setLoads((n) => n + 1); }} />}</div>
     {error ? <p role="alert" className="err">{error}</p> : !people.length ? <p className="hint">{t('Bu kunda yozuv yo‘q')}</p> : <div className="tbl-wrap"><table>
       <thead><tr><th>{t('Xodim')}</th><th>{t('Keldi')}</th><th>{t('Ketdi')}</th><th className="r">{t('Soat')}</th><th>{t('Holat')}</th></tr></thead>
       <tbody>{people.map((p) => { const [label, tone] = FACE_STATUS[p.status] || FACE_STATUS.waiting; return <tr key={p.employeeId || p.personNo}>

@@ -1,9 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
-import { one, q, rows } from '../db.js';
+import { one, q, rows, tx } from '../db.js';
 import { ValidationError, validDate } from '../valid.js';
-import { today } from '../payroll.js';
-import { faceDays, fillTimesheet, hasLeft, sameDay } from '../face-timesheet.js';
+import { TIME_ROLES, today } from '../payroll.js';
+import { faceDays, fillTimesheet, hasLeft, matchEmployee, sameDay } from '../face-timesheet.js';
 
 // Ofisdagi dastur (face-id/agent.mjs) FACE_ID_TOKEN bilan yozadi. Token o'rnatilmagan bo'lsa, qabul qilish o'chiq.
 const hash = (v) => createHash('sha256').update(String(v)).digest();
@@ -65,5 +65,45 @@ r.get('/face-events', async (req, res) => {
     return { personNo: d.personNo, name: e?.name || d.personName, employeeId: e?.id || null, firstAt: d.first, lastAt: hasLeft(d) ? d.last : null, passes: d.passes, hours: d.hours, status };
   });
   res.json({ date, enabled, people });
+});
+
+// Face ID bazasidan olingan Excel (kunlik birinchi kelish va oxirgi ketish, daqiqagacha). commit=false — faqat tekshiruv
+const EXCEL = 'excel';
+const excelSerial = (personNo) => parseInt(createHash('sha256').update(personNo).digest('hex').slice(0, 12), 16);
+r.post('/face-events/import', async (req, res) => {
+  if (!TIME_ROLES.includes(req.user.role)) return res.status(403).json({ error: "Sizda bu amal uchun ruxsat yo'q" });
+  const list = req.body?.rows, f = req.factoryId;
+  if (!Array.isArray(list) || list.length > 5000) throw new ValidationError('Fayldagi sana yoki vaqt noto‘g‘ri');
+  const events = new Map(), people = new Map();
+  for (const x of list) {
+    const personNo = str(x?.personNo, 40), personName = str(x?.name, 120);
+    for (const v of [x?.inAt, x?.outAt]) {
+      if (!v) continue;
+      const [date, time] = String(v).split(' '), at = new Date(`${date}T${time}:00+05:00`);
+      if (!personNo || !validDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time || '') || at > Date.now() + 60e3) throw new ValidationError('Fayldagi sana yoki vaqt noto‘g‘ri');
+      people.set(personNo, { personNo, personName });
+      events.set(`${personNo} ${v}`, { serialNo: excelSerial(personNo), time: at.toISOString(), date, personNo, personName });
+    }
+  }
+  const all = [...events.values()], dates = all.map((e) => e.date).sort();
+  if (!all.length) throw new ValidationError('Faylda keldi-ketdi yozuvi topilmadi');
+  const employees = await rows('SELECT id,code,name FROM hr_employees WHERE factory_id=$1', [f]);
+  const unknown = [...people.values()].filter((p) => !matchEmployee(p, employees)).map((p) => p.personName || p.personNo);
+  // Terminal yoki oldingi fayl shu odamning shu daqiqadagi o'tishini yozgan bo'lsa, qayta qo'shilmaydi
+  const fresh = `FROM jsonb_to_recordset($2::jsonb) AS x("serialNo" bigint,time timestamptz,"personNo" text,"personName" text)
+    WHERE NOT EXISTS (SELECT 1 FROM hr_face_events e WHERE e.factory_id=$1 AND e.person_no=x."personNo" AND e.event_at>=x.time AND e.event_at<x.time+interval '1 minute')`;
+  const args = [f, JSON.stringify(all)];
+  const info = { from: dates[0], to: dates.at(-1), people: people.size, unknown };
+  if (req.body.commit !== true) {
+    const added = Number((await one(`SELECT count(*) AS n ${fresh}`, args)).n);
+    return res.json({ ...info, added, existing: all.length - added });
+  }
+  const added = await tx(async (c) => {
+    const n = (await c.query(`INSERT INTO hr_face_events(factory_id,device,serial_no,event_at,person_no,person_name,method,mark)
+      SELECT $1,'${EXCEL}',x."serialNo",x.time,x."personNo",x."personName",0,'' ${fresh} ON CONFLICT DO NOTHING`, args)).rowCount;
+    if (n) await c.query('INSERT INTO hr_events(factory_id,actor,action,entity_id,detail) VALUES($1,$2,$3,$4,$5)', [f, { id: req.user.id, name: req.user.name || req.user.username }, 'face.import', info.from.slice(0, 7), JSON.stringify({ from: info.from, to: info.to, added: n })]);
+    return n;
+  });
+  res.json({ ...info, added, existing: all.length - added, filled: await fillTimesheet(f) });
 });
 export default r;
