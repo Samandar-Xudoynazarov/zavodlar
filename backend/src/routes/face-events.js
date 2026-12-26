@@ -58,7 +58,7 @@ r.get('/face-events', async (req, res) => {
   const f = req.factoryId, day = String(+date.slice(8));
   const enabled = !!(await one('SELECT 1 AS x FROM hr_face_events WHERE factory_id=$1 LIMIT 1', [f]));
   if (!enabled) return res.json({ date, enabled, people: [] });
-  const employees = await rows('SELECT id,code,name,department FROM hr_employees WHERE factory_id=$1', [f]);
+  const employees = await rows('SELECT id,code,name,department,attendance_mode,work_start FROM hr_employees WHERE factory_id=$1', [f]);
   const month = await one('SELECT attendance FROM hr_months WHERE factory_id=$1 AND month=$2', [f, date.slice(0, 7)]);
   const written = new Map((await rows('SELECT employee_id,hours FROM hr_face_days WHERE factory_id=$1 AND work_date=$2', [f, date])).map((x) => [x.employeeId, x.hours]));
   const people = (await faceDays(f, date, date, employees)).map(({ employee: e, ...d }) => {
@@ -141,6 +141,27 @@ r.put('/face-links', async (req, res) => {
       const now = matchEmployee(p, employees, await faceLinks(f, c));
       if (old && old.id !== now?.id) await clearFaceDays(f, old.id, p.personNo, c);
       await c.query('INSERT INTO hr_events(factory_id,actor,action,entity_id,detail) VALUES($1,$2,$3,$4,$5)', [f, actor(req), 'face.link', p.personNo, JSON.stringify({ faceName: p.personName, employeeId: e?.id || null, name: e?.name || '' })]);
+    }
+  });
+  res.json({ ok: true, filled: await fillTimesheet(f) });
+});
+
+// Davomat rejimi: hours | single | free (ma'nosi sql/050 da)
+const MODE_ROLES = ['admin', 'kadrlar']; // kimga qaysi rejimni har bir zavodda shular hal qiladi
+r.put('/attendance-modes', async (req, res) => {
+  if (!MODE_ROLES.includes(req.user.role)) return res.status(403).json({ error: "Sizda bu amal uchun ruxsat yo'q" });
+  const f = req.factoryId, list = req.body?.changes;
+  if (!Array.isArray(list) || !list.length || list.length > 1000 || list.some((x) => !isId(x?.employeeId) || !['hours', 'single', 'free'].includes(x.mode) || !/^(([01]\d|2[0-3]):[0-5]\d)?$/.test(x.workStart ?? ''))) throw new ValidationError('Davomat rejimi noto‘g‘ri');
+  await tx(async (c) => {
+    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,8172))', [f]);
+    for (const x of list) {
+      const e = await one('SELECT id,name,attendance_mode,work_start FROM hr_employees WHERE factory_id=$1 AND id=$2', [f, x.employeeId], c);
+      if (!e) throw new ValidationError('Xodim topilmadi');
+      const start = x.workStart ?? e.workStart;
+      if (e.attendanceMode === x.mode && e.workStart === start) continue;
+      await c.query('UPDATE hr_employees SET attendance_mode=$3,work_start=$4,version=version+1,updated_at=now() WHERE factory_id=$1 AND id=$2', [f, e.id, x.mode, start]);
+      await clearFaceDays(f, e.id, null, c);
+      await c.query('INSERT INTO hr_events(factory_id,actor,action,entity_id,detail) VALUES($1,$2,$3,$4,$5)', [f, actor(req), 'attendance.mode', e.id, JSON.stringify({ name: e.name, before: e.attendanceMode, after: x.mode, workStart: start })]);
     }
   });
   res.json({ ok: true, filled: await fillTimesheet(f) });

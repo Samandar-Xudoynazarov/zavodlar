@@ -33,3 +33,10 @@ export function compareTimesheetEmployees(a, b) {
   return Number(!left) - Number(!right) || byNumber.compare(left, right)
     || byNumber.compare(a.name || '', b.name || '') || String(a.id).localeCompare(String(b.id));
 }
+
+// Face ID bo'yicha davomat rejimlari: [nomi, izohi]
+export const ATTENDANCE_MODES = {
+  hours: ['Soat hisoblanadi', 'ish soati birinchi va oxirgi o‘tishdan hisoblanadi.'],
+  single: ['Bir marta o‘tish', 'kuniga bir marta o‘tsa, 8 soatlik to‘liq kun yoziladi.'],
+  free: ['Erkin grafik', 'istalgan vaqtda keladi. Yarim tundan keyin 06:00 gacha ketsa, soat ish boshlangan kunga yoziladi.'],
+};

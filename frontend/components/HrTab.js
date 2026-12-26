@@ -4,7 +4,7 @@ import { matches } from '@/lib/script';
 import HrEmployeeImport from './HrEmployeeImport';
 import HrStaff from './HrStaff';
 import HrAttendanceFields from './HrAttendanceFields';
-import {emptyAttendance,updateAttendance,compareTimesheetEmployees} from '@/lib/attendance';
+import {ATTENDANCE_MODES,emptyAttendance,updateAttendance,compareTimesheetEmployees} from '@/lib/attendance';
 import HrDeadlineNotice from './HrDeadlineNotice';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -106,14 +106,15 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
   function employeeForm(e) {
     if(!askLeave())return;
     const fields=[['birthDate','Tug‘ilgan sana','date'],['passport','Pasport / ID raqami'],['pinfl','JShShIR'],['passportIssued','Berilgan sana','date'],['passportExpiry','Amal qilish muddati','date'],['passportIssuer','Kim tomonidan berilgan'],['phone2','Ikkinchi telefon'],['birthPlace','Tug‘ilgan joy'],['citizenship','Fuqaroligi'],['gender','Jinsi'],['maritalStatus','Oilaviy holati'],['address','Doimiy manzil'],['currentAddress','Hozirgi manzil'],['education','Ma’lumoti'],['specialty','Mutaxassisligi'],['diplomaNumber','Diplom raqami'],['previousEmployment','Avvalgi ish joyi va staji'],['emergencyName','Yaqin kishisi'],['emergencyPhone','Yaqin kishisining telefoni']];
-    openForm({title:e?'Xodim kartochkasi':'Yangi xodim',description:'Avval ish ma’lumotlarini kiriting, keyin pasport va aloqalarni to‘ldiring. Qolgan ma’lumotlarni keyin ham tahrirlash mumkin.',values:e?{...e,...e.profile}:{hireDate:today()},fields:[
+    openForm({title:e?'Xodim kartochkasi':'Yangi xodim',description:'Avval ish ma’lumotlarini kiriting, keyin pasport va aloqalarni to‘ldiring. Qolgan ma’lumotlarni keyin ham tahrirlash mumkin.',values:e?{...e,...e.profile}:{hireDate:today(),attendanceMode:'hours'},fields:[
       {name:'code',label:'Tabel raqami',req:true},{name:'name',label:'F.I.Sh.',req:true},
       {name:'position',label:'Lavozim'},
       {name:'department',label:'Sex / bo‘lim',type:'select',raw:true,options:[['','Bo‘limsiz'],...Array.from(new Set([...departments.map(d=>d.name),...employees.map(x=>x.department)].filter(Boolean))).sort().map(n=>[n,n])]},
-      {name:'phone',label:'Telefon'},...fields.map(([name,label,type])=>({name,label,type})),
-      {name:'hireDate',label:'Ishga kirish sanasi',type:'date',req:true},...(employeeAdmin?[{name:'endDate',label:'Oxirgi ish kuni',type:'date'}]:[]),{name:'notes',label:'Izoh',wide:true}].map(f=>({...f,section:['code','name','position','department','hireDate','endDate','notes'].includes(f.name)?'1. Ish ma’lumotlari':['phone','phone2','emergencyName','emergencyPhone'].includes(f.name)?'3. Aloqa ma’lumotlari':['education','specialty','diplomaNumber','previousEmployment'].includes(f.name)?'4. Ma’lumoti va tajribasi':'2. Shaxsiy ma’lumotlar'})).sort((a,b)=>a.section.localeCompare(b.section)),onSubmit:async v=>{
+      ...(employeeAdmin?[{name:'attendanceMode',label:'Davomat rejimi',type:'select',options:Object.entries(ATTENDANCE_MODES).map(([k,[l]])=>[k,l])}]:[]),{name:'phone',label:'Telefon'},...fields.map(([name,label,type])=>({name,label,type})),
+      {name:'hireDate',label:'Ishga kirish sanasi',type:'date',req:true},...(employeeAdmin?[{name:'endDate',label:'Oxirgi ish kuni',type:'date'}]:[]),{name:'notes',label:'Izoh',wide:true}].map(f=>({...f,section:['code','name','position','department','attendanceMode','hireDate','endDate','notes'].includes(f.name)?'1. Ish ma’lumotlari':['phone','phone2','emergencyName','emergencyPhone'].includes(f.name)?'3. Aloqa ma’lumotlari':['education','specialty','diplomaNumber','previousEmployment'].includes(f.name)?'4. Ma’lumoti va tajribasi':'2. Shaxsiy ma’lumotlar'})).sort((a,b)=>a.section.localeCompare(b.section)),onSubmit:async v=>{
         const profile={...e?.profile,...Object.fromEntries(fields.map(([key])=>[key,v[key]]))};
         const saved=await api(e?`/hr/employees/${e.id}`:'/hr/employees',{method:e?'PUT':'POST',body:{...v,...(e?{endDate:employeeAdmin?v.endDate:e.endDate,version:e.version}:{}),profile}});
+        if(employeeAdmin&&v.attendanceMode!==(e?.attendanceMode||'hours'))await api('/hr/attendance-modes',{method:'PUT',body:{changes:[{employeeId:saved.id,mode:v.attendanceMode}]}});
         await load();if(['admin','rahbar','kadrlar'].includes(user?.role))setProfileId(saved.id);notify('Saqlandi');
       }});
   }
@@ -261,11 +262,11 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
         {employee&&!ratesOpen&&<div className="hr-card"><h3>{show(employee.name)}</h3><p>{show(employee.position)} · {show(employee.department)}</p><p className="hint">{employee.notes}</p>{employee.endDate&&<p>{t('Oxirgi ish kuni')}: {employee.endDate}</p>}</div>}
       </>}
       {view==='time'&&<div className="hrt-modes hr-no-print">
-        <div className="hrt-tabs" role="group" aria-label={t('Ko‘rinish')}>{[['list','Kunlik ro‘yxat'],['grid','Oylik jadval'],['calendar','Oylik kalendar'],...(face?.enabled?[['face','Face ID keldi-ketdi']]:[]),['signed','Imzolangan tabel']].map(([k,l])=><button key={k} aria-pressed={timeMode===k} onClick={()=>pickMode(k)}>{t(l)}{k==='face'&&faceUnknown>0&&<b title={t('Bunday ismli xodim topilmadi')}>{faceUnknown}</b>}</button>)}</div>
+        <div className="hrt-tabs" role="group" aria-label={t('Ko‘rinish')}>{[['list','Kunlik ro‘yxat'],['grid','Oylik jadval'],['calendar','Oylik kalendar'],...(face?.enabled||editAttendance?[['face','Face ID keldi-ketdi']]:[]),['signed','Imzolangan tabel']].map(([k,l])=><button key={k} aria-pressed={timeMode===k} onClick={()=>pickMode(k)}>{t(l)}{k==='face'&&faceUnknown>0&&<b title={t('Bunday ismli xodim topilmadi')}>{faceUnknown}</b>}</button>)}</div>
         {doc&&editable&&['list','calendar'].includes(timeMode)&&<label title={t('Har bir kun uchun smenalar soni alohida tanlanadi. Ikki smenaning soatlarini alohida kiriting; jami avtomatik hisoblanadi.')}>{t('Yangi yozuvlar rejimi')}<select value={entryShiftCount} onChange={e=>setEntryShiftCount(+e.target.value)}><option value='1'>{t('1 smena')}</option><option value='2'>{t('2 smena')}</option></select></label>}
       </div>}
       {view!=='employees'&&!doc&&!error&&!(view==='time'&&['face','signed'].includes(timeMode))&&<div className="empty"><h3>{t('Bu oy hali ochilmagan')}</h3><p>{t('Mas’ul xodim oy normasini tekshirib, hisob oyini ochadi.')}</p></div>}
-      {view==='time'&&timeMode==='face'&&<HrFaceDay initialDate={faceDate} canImport={editAttendance}/>}
+      {view==='time'&&timeMode==='face'&&<HrFaceDay initialDate={faceDate} canImport={editAttendance} canSetModes={employeeAdmin} onEmployees={es=>setEmployees([...es].sort(compareTimesheetEmployees))}/>}
       {view==='time'&&timeMode==='signed'&&!error&&<HrSignedTimesheet month={month} status={doc?.status} onPrint={doc&&eligible.length?()=>setPrinting(true):null} onOpenArchive={()=>changeView('archive')} notify={notify}/>}
       {doc&&view==='time'&&<>
         {timeMode==='grid'&&<HrMonthGrid employees={eligible} doc={doc} month={month} onPick={id=>{setSelected(id);setTimeMode('calendar');}}/>}
@@ -311,4 +312,4 @@ export default function HrTab({notify,openForm,initialView,onViewChange,company}
     </div>}
   </section>;
 }
-const eventLabel={'employee.delete':'Xodim o‘chirildi','department.create':'Bo‘lim yaratildi','department.update':'Bo‘lim o‘zgardi','department.delete':'Bo‘lim o‘chirildi','employee.create':'Xodim qo‘shildi','employee.update':'Xodim kartochkasi o‘zgardi','rate.create':'Maosh belgilandi','rate.update':'Maosh o‘zgartirildi','month.create':'Hisob oyi ochildi','month.settings':'Oy sozlamalari o‘zgardi','attendance.save':'Tabel saqlandi','face.link':'Face ID raqami xodimga bog‘landi','face.import':'Face ID yozuvlari Excel’dan qo‘shildi','attendance.face':'Tabel Face ID’dan to‘ldirildi','payroll.adjust':'Oylik qo‘shimchalari o‘zgardi','payroll.approve':'Oylik tasdiqlandi','payroll.reopen':'Oylik qayta ochildi','payroll.close':'Oy yopildi','payment.create':'To‘lov yozildi','payment.void':'To‘lov bekor qilindi','workforce.create':'Kadrlar yozuvi yaratildi','workforce.update':'Kadrlar yozuvi o‘zgardi','workforce.decision':'Kadrlar yozuvi holati o‘zgardi','workforce.apply':'Reja tabelga qo‘llandi','workforce.allowance':'Ta’til limiti o‘zgardi'};
+const eventLabel={'employee.delete':'Xodim o‘chirildi','department.create':'Bo‘lim yaratildi','department.update':'Bo‘lim o‘zgardi','department.delete':'Bo‘lim o‘chirildi','employee.create':'Xodim qo‘shildi','employee.update':'Xodim kartochkasi o‘zgardi','rate.create':'Maosh belgilandi','rate.update':'Maosh o‘zgartirildi','month.create':'Hisob oyi ochildi','month.settings':'Oy sozlamalari o‘zgardi','attendance.save':'Tabel saqlandi','attendance.mode':'Davomat rejimi o‘zgartirildi','face.link':'Face ID raqami xodimga bog‘landi','face.import':'Face ID yozuvlari Excel’dan qo‘shildi','attendance.face':'Tabel Face ID’dan to‘ldirildi','payroll.adjust':'Oylik qo‘shimchalari o‘zgardi','payroll.approve':'Oylik tasdiqlandi','payroll.reopen':'Oylik qayta ochildi','payroll.close':'Oy yopildi','payment.create':'To‘lov yozildi','payment.void':'To‘lov bekor qilindi','workforce.create':'Kadrlar yozuvi yaratildi','workforce.update':'Kadrlar yozuvi o‘zgardi','workforce.decision':'Kadrlar yozuvi holati o‘zgardi','workforce.apply':'Reja tabelga qo‘llandi','workforce.allowance':'Ta’til limiti o‘zgardi'};

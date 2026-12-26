@@ -1,5 +1,5 @@
 import { one, q, rows, tx } from './db.js';
-import { employment, today } from './payroll.js';
+import { DAY_HOURS, employment, today } from './payroll.js';
 
 /* ---------- xodimni topish ---------- */
 // Qurilmadagi raqamlar (000000201…) tabel raqamidan boshqa, shuning uchun xodim ismi bo'yicha topiladi.
@@ -22,8 +22,10 @@ const localHour = (at) => (new Date(at).getTime() + 5 * HOUR) / HOUR % 24;
 // Tushlik: ishlab chiqarish bo'limida 11:30–12:30, qolgan bo'limlarda (ITR) 12:00–13:00
 const lunchStart = (department) => (/ishlab chiqarish|ишлаб чи[қк]ариш/i.test(department || '') ? 11.5 : 12);
 /** Birinchi va oxirgi o'tishdan ish soati: shu oraliqqa tushgan tushlik vaqti ayriladi, natija yarim soatgacha yaxlitlanadi */
-export function workedHours(first, last, department) {
-  const from = localHour(first), to = from + (new Date(last) - new Date(first)) / HOUR, lunch = lunchStart(department);
+export function workedHours(first, last, department, start) {
+  const came = localHour(first), to = came + (new Date(last) - new Date(first)) / HOUR;
+  // start (HH:MM) — ish boshlanishi: undan oldin kelgani soatga kirmaydi
+  const from = Math.min(to, start ? Math.max(came, +start.slice(0, 2) + start.slice(3) / 60) : came), lunch = lunchStart(department);
   return Math.round((to - from - Math.max(0, Math.min(to, lunch + 1) - Math.max(from, lunch))) * 2) / 2;
 }
 /**
@@ -40,35 +42,52 @@ export function dayState(d, before) {
 }
 const nextDate = (d, n = 1) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 
+/**
+ * Erkin grafik: kechagi kunda faqat kelgani bor bo'lsa, bugun 06:00 gacha (16 soat ichida) o'tgani — kechagi ishdan ketgani.
+ * Kecha ketgani ham bor bo'lsa, tungi o'tish yangi kunning kelishi bo'lib qoladi.
+ */
+function joinNight(days, key, d) {
+  const before = days.get(`${d.employee.id} ${nextDate(d.date, -1)}`);
+  if (!before || hasLeft(before) || localHour(d.first) >= 6 || d.first - before.first > 16 * HOUR) return;
+  const left = d.times.filter((x) => x - d.first < HOUR), rest = d.times.slice(left.length);
+  before.last = left.at(-1);
+  before.passes += left.length;
+  if (rest.length) Object.assign(d, { first: rest[0], last: rest.at(-1), passes: rest.length, times: rest });
+  else days.delete(key);
+}
+
 /** Xodimlar kunlari: [{personNo, personName, employee, date, first, last, passes, state, hours}] */
 export async function faceDays(factoryId, from, to, employees, c) {
   // Tungi smena zanjiri uchun bir oy oldingi kunlar ham o'qiladi
   const list = await rows(
     `SELECT person_no,(array_agg(person_name ORDER BY event_at DESC))[1] AS person_name,(event_at AT TIME ZONE 'Asia/Tashkent')::date::text AS date,
-       min(event_at) AS first,max(event_at) AS last,count(*) AS passes
+       min(event_at) AS first,max(event_at) AS last,count(*) AS passes,array_agg(event_at ORDER BY event_at) AS times
      FROM hr_face_events WHERE factory_id=$1 AND event_at>=($2::date::timestamp AT TIME ZONE 'Asia/Tashkent')
        AND event_at<(($3::date+1)::timestamp AT TIME ZONE 'Asia/Tashkent') GROUP BY 1,3 ORDER BY 3,4`,
-    [factoryId, nextDate(from, -31), to], c
+    [factoryId, nextDate(from, -31), nextDate(to)], c
   );
   const days = new Map(), links = await faceLinks(factoryId, c);
   for (const x of list) {
     const e = matchEmployee(x, employees, links), key = `${e?.id || 'no:' + x.personNo} ${x.date}`, had = days.get(key);
     if (!had) days.set(key, { ...x, employee: e });
-    else { had.first = new Date(Math.min(had.first, x.first)); had.last = new Date(Math.max(had.last, x.last)); had.passes += x.passes; }
+    else { had.first = new Date(Math.min(had.first, x.first)); had.last = new Date(Math.max(had.last, x.last)); had.passes += x.passes; had.times = [...had.times, ...x.times].sort((a, b) => a - b); }
   }
+  for (const [key, d] of days) if (d.employee?.attendanceMode === 'free') joinNight(days, key, d);
   for (const d of days.values()) {
     d.state = dayState(d, days.get(`${d.employee?.id || 'no:' + d.personNo} ${nextDate(d.date, -1)}`));
-    d.hours = d.state === 'ok' ? workedHours(d.first, d.last, d.employee?.department) : null;
+    const single = d.employee?.attendanceMode === 'single';
+    if (single) d.state = 'ok'; // bir marta o'tishning o'zi to'liq kun
+    d.hours = single ? DAY_HOURS : d.state === 'ok' ? workedHours(d.first, d.last, d.employee?.department, d.employee?.attendanceMode === 'free' ? '' : d.employee?.workStart) : null;
   }
-  return [...days.values()].filter((d) => d.date >= from);
+  return [...days.values()].filter((d) => d.date >= from && d.date <= to);
 }
 export const sameDay = (v, hours) => v?.status === 'work' && v.shift === 'day' && v.shiftCount !== 2 && Number(v.hours) === Number(hours);
 
-/** Raqam boshqa xodimga o'tkazilganda eski xodimga shu raqam bo'yicha avtomatik yozilgan kunlar olib tashlanadi (qo'lda o'zgartirilgani qoladi) */
+/** Xodimga avtomatik yozilgan oxirgi 31 kun olib tashlanadi (qo'lda o'zgartirilgani qoladi). personNo berilsa — faqat shu raqam o'tgan kunlar */
 export async function clearFaceDays(factoryId, employeeId, personNo, c) {
   const list = await rows(
     `SELECT work_date::text AS date,hours FROM hr_face_days d WHERE factory_id=$1 AND employee_id=$2 AND work_date>=$4
-       AND EXISTS (SELECT 1 FROM hr_face_events e WHERE e.factory_id=$1 AND e.person_no=$3 AND (e.event_at AT TIME ZONE 'Asia/Tashkent')::date=d.work_date)`,
+       AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM hr_face_events e WHERE e.factory_id=$1 AND e.person_no=$3 AND (e.event_at AT TIME ZONE 'Asia/Tashkent')::date=d.work_date))`,
     [factoryId, employeeId, personNo, nextDate(today(), -32)], c
   );
   for (const x of list) {
@@ -88,7 +107,7 @@ export async function fillTimesheet(factoryId) {
   const to = nextDate(today(), -1), from = nextDate(to, -31);
   return tx(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,8172))', [factoryId]); // hr.js bilan bitta qulf
-    const employees = await rows('SELECT id,code,name,department,hire_date,end_date FROM hr_employees WHERE factory_id=$1', [factoryId], c);
+    const employees = await rows('SELECT id,code,name,department,attendance_mode,work_start,hire_date,end_date FROM hr_employees WHERE factory_id=$1', [factoryId], c);
     const ready = (await faceDays(factoryId, from, to, employees, c)).filter((d) => d.employee && d.state === 'ok' && employment(d.employee, d.date));
     const written = new Map((await rows('SELECT employee_id,work_date::text AS date,hours FROM hr_face_days WHERE factory_id=$1 AND work_date>=$2', [factoryId, from], c)).map((x) => [`${x.employeeId} ${x.date}`, x.hours]));
     let filled = 0;
